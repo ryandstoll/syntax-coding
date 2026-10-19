@@ -3,8 +3,6 @@ import EighthClimeDesign
 struct ContentView:View {
     @EnvironmentObject var store:AppStore
     var body:some View {
-        VStack(spacing:0) {
-            developmentBanner
         NavigationSplitView {
             DesktopSidebar().navigationSplitViewColumnWidth(min:220,ideal:248,max:320)
         } detail: {
@@ -21,7 +19,7 @@ struct ContentView:View {
                 case .project(let id):ProjectView(id:id).id(id)
                 }
             }.id(store.libraryGeneration).frame(maxWidth:.infinity,maxHeight:.infinity).background(EighthClimeTheme.canvas).disabled(store.managingLibrary || store.installingUpdate)
-        }
+                .safeAreaInset(edge:.top,spacing:0) { developmentBanner }
         }
         .navigationTitle(windowTitle)
         .navigationSubtitle(windowSubtitle)
@@ -36,6 +34,7 @@ struct ContentView:View {
         }
         .toolbarBackground(EighthClimeTheme.canvas,for:.windowToolbar)
         .toolbarBackground(.visible,for:.windowToolbar)
+        .safeAreaInset(edge:.top,spacing:0) { EighthClimeRule() }
         .sheet(item:$store.sheet,onDismiss:{ if store.pendingImportSetup { store.pendingImportSetup=false;Task { try? await Task.sleep(nanoseconds:250_000_000);store.importFiles() } } else if store.pendingRunSetup { store.pendingRunSetup=false;Task { try? await Task.sleep(nanoseconds:250_000_000);store.newRun(store.initialPreparations) } } }) { item in
             Group { switch item.kind {
             case .record(let kind,let row):
@@ -56,20 +55,20 @@ struct ContentView:View {
         }
     }
     @ViewBuilder private var developmentBanner:some View {
+        if !AppEnvironment.current.isProduction {
             VStack(spacing:0) {
-                if !AppEnvironment.current.isProduction {
-                    HStack { Text(AppEnvironment.current.label).bold();Text(AppEnvironment.current.simulated ? "Fictional workspace · Simulated coding · No model called":"Separate development connection · Real coding enabled");Spacer()
-                        if AppEnvironment.current.simulated {
-                            Menu("Simulation") {
-                                ForEach(["normal","slow","request_failure","invalid_response"],id:\.self) { scenario in
-                                    Button(scenario.replacingOccurrences(of:"_",with:" ").capitalized) { store.perform { _=try await store.call("development_scenario",["scenario":scenario]);store.notice="Simulation: "+scenario.replacingOccurrences(of:"_",with:" ") } }
-                                }
+                HStack { Text(AppEnvironment.current.label).bold();Text(AppEnvironment.current.simulated ? "Fictional workspace · Simulated coding · No model called":"Separate development connection · Real coding enabled");Spacer()
+                    if AppEnvironment.current.simulated {
+                        Menu("Simulation") {
+                            ForEach(["normal","slow","request_failure","invalid_response"],id:\.self) { scenario in
+                                Button(scenario.replacingOccurrences(of:"_",with:" ").capitalized) { store.perform { _=try await store.call("development_scenario",["scenario":scenario]);store.notice="Simulation: "+scenario.replacingOccurrences(of:"_",with:" ") } }
                             }
                         }
-                    }.font(EighthClimeType.caption).padding(.horizontal,20).padding(.vertical,8).background(EighthClimeTheme.panel)
-                }
+                    }
+                }.font(EighthClimeType.caption).padding(.horizontal,20).padding(.vertical,8).background(EighthClimeTheme.panel)
                 EighthClimeRule()
             }
+        }
     }
     private var windowTitle:String {
         if case .project(let id)=store.route { return store.projects.first{$0.id==id}?.title ?? "Project" }
