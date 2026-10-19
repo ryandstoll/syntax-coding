@@ -1,0 +1,22 @@
+{
+  "canonical_content" : "{\"passages\":[{\"end\":5,\"id\":\"DCC76477-4C10-4A96-BA33-CFD65DEB1D4F\",\"recording_link\":true,\"segment_ids\":[\"B03A9ADD-9E25-44CA-B551-F5CE4F956157\"],\"speaker_id\":\"D662F2AB-2825-4F06-AB00-27E19A108BB9\",\"start\":0,\"text\":\"What happened?\",\"timestamp_label\":\"00:00\"},{\"end\":20,\"id\":\"F5A88F61-B13E-45AA-A7A0-1F877A314D85\",\"recording_link\":true,\"segment_ids\":[\"CAC0DFD1-4600-4C80-A4A8-734CC954869B\"],\"speaker_id\":\"C243F757-2A4E-4CB7-B2C4-A0121990B439\",\"start\":6,\"text\":\"PrivateAlice chose 🧭.  Café.\\r\\nA second line. Revised source.\",\"timestamp_label\":\"00:06\"}],\"speakers\":[{\"id\":\"D662F2AB-2825-4F06-AB00-27E19A108BB9\",\"label\":\"PrivateGuide\",\"role\":\"Interviewer\"},{\"id\":\"C243F757-2A4E-4CB7-B2C4-A0121990B439\",\"label\":\"PrivateAlice\",\"role\":\"Participant\"}]}",
+  "canonical_research" : "{}",
+  "completeness" : "complete",
+  "content_sha256" : "1edbe33bb6b20b0e77a713e0e1a71f0cdb9f6619d9f0f02816f9128f44f86eb8",
+  "export_id" : "6361A18E-FF7B-4C8C-A105-9B951CBB2749",
+  "exported_at" : "2026-10-17T17:15:57Z",
+  "exporter" : {
+    "application" : "Verbatim",
+    "build" : "40",
+    "version" : "0.18.0"
+  },
+  "format" : "verbatim-transcript-handoff",
+  "media_sha256" : "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "origin_recording_id" : "BC0ABC5A-4056-4D3D-8156-EEEA22162021",
+  "research_sha256" : "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+  "revision_id" : "sha256:1edbe33bb6b20b0e77a713e0e1a71f0cdb9f6619d9f0f02816f9128f44f86eb8",
+  "schema_version" : 1,
+  "title" : "Private interview title",
+  "transcript_id" : "original",
+  "variant" : "original"
+}

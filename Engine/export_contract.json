@@ -1,0 +1,2487 @@
+{
+  "contract": "Syntax statistical data package",
+  "version": "1.3",
+  "selection": "Selected project/transcript/dimension targets and chosen task assessments; explicit run/condition scopes remain separate. Metadata includes all referenced records.",
+  "format": {
+    "csv_encoding": "UTF-8 with BOM",
+    "csv_records": "CRLF",
+    "csv_quoting": "RFC 4180",
+    "missing": "Empty CSV field; canonical table JSONL preserves null versus empty string",
+    "canonical_companion": "One JSONL per table, exact same rows/fields, preserving full strings and types",
+    "xlsx": "Same detailed tables; literal text, no truncation; deterministic sheet parts and keyed exceptions when limits exceeded",
+    "sp_ss": "Import.sps generated from explicit types/widths; oversize fields use key-linked external text with limitation report; real roundtrip required"
+  },
+  "default_aggregates": [],
+  "tables": [
+    {
+      "name": "Projects",
+      "filename": "Projects.csv",
+      "grain": "One referenced research project",
+      "primary_key": [
+        "project_id"
+      ],
+      "optional_audit": false,
+      "columns": [
+        {
+          "name": "project_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "project_code",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "description",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "external_reference",
+          "type": "text",
+          "nullable": true
+        }
+      ],
+      "foreign_keys": []
+    },
+    {
+      "name": "People",
+      "filename": "People.csv",
+      "grain": "One referenced persistent person",
+      "primary_key": [
+        "person_id"
+      ],
+      "optional_audit": false,
+      "columns": [
+        {
+          "name": "person_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "display_name",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "external_reference",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "notes",
+          "type": "text",
+          "nullable": true
+        }
+      ],
+      "foreign_keys": []
+    },
+    {
+      "name": "Organizations",
+      "filename": "Organizations.csv",
+      "grain": "One referenced organization",
+      "primary_key": [
+        "organization_id"
+      ],
+      "optional_audit": false,
+      "columns": [
+        {
+          "name": "organization_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "organization_code",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "external_reference",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "notes",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "organization_type",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "industry",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "location",
+          "type": "text",
+          "nullable": true
+        }
+      ],
+      "foreign_keys": []
+    },
+    {
+      "name": "ProjectPeople",
+      "filename": "ProjectPeople.csv",
+      "grain": "One project/person/role membership",
+      "primary_key": [
+        "project_id",
+        "person_id",
+        "role"
+      ],
+      "optional_audit": false,
+      "columns": [
+        {
+          "name": "project_person_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "project_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "person_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "project_person_code",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "role",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "cohort",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "enrolled_on",
+          "type": "date",
+          "nullable": true
+        },
+        {
+          "name": "withdrawn_on",
+          "type": "date",
+          "nullable": true
+        },
+        {
+          "name": "notes",
+          "type": "text",
+          "nullable": true
+        }
+      ],
+      "foreign_keys": [
+        {
+          "column": "project_id",
+          "table": "Projects",
+          "target_column": "project_id"
+        },
+        {
+          "column": "person_id",
+          "table": "People",
+          "target_column": "person_id"
+        }
+      ]
+    },
+    {
+      "name": "ProjectOrganizations",
+      "filename": "ProjectOrganizations.csv",
+      "grain": "One project/organization/role/time relationship",
+      "primary_key": [
+        "project_organization_id"
+      ],
+      "optional_audit": false,
+      "columns": [
+        {
+          "name": "project_organization_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "project_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "organization_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "role",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "starts_on",
+          "type": "date",
+          "nullable": true
+        },
+        {
+          "name": "ends_on",
+          "type": "date",
+          "nullable": true
+        }
+      ],
+      "foreign_keys": [
+        {
+          "column": "project_id",
+          "table": "Projects",
+          "target_column": "project_id"
+        },
+        {
+          "column": "organization_id",
+          "table": "Organizations",
+          "target_column": "organization_id"
+        }
+      ]
+    },
+    {
+      "name": "Affiliations",
+      "filename": "Affiliations.csv",
+      "grain": "One dated person/organization relationship",
+      "primary_key": [
+        "affiliation_id"
+      ],
+      "optional_audit": false,
+      "columns": [
+        {
+          "name": "affiliation_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "person_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "organization_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "role",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "job_title",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "department",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "starts_on",
+          "type": "date",
+          "nullable": true
+        },
+        {
+          "name": "ends_on",
+          "type": "date",
+          "nullable": true
+        },
+        {
+          "name": "notes",
+          "type": "text",
+          "nullable": true
+        }
+      ],
+      "foreign_keys": [
+        {
+          "column": "person_id",
+          "table": "People",
+          "target_column": "person_id"
+        },
+        {
+          "column": "organization_id",
+          "table": "Organizations",
+          "target_column": "organization_id"
+        }
+      ]
+    },
+    {
+      "name": "ResearchFields",
+      "filename": "ResearchFields.csv",
+      "grain": "One project-defined typed research field",
+      "primary_key": [
+        "research_field_id"
+      ],
+      "optional_audit": false,
+      "columns": [
+        {
+          "name": "research_field_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "project_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "target_kind",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "field_key",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "label",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "data_type",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "options_json",
+          "type": "json",
+          "nullable": false
+        }
+      ],
+      "foreign_keys": [
+        {
+          "column": "project_id",
+          "table": "Projects",
+          "target_column": "project_id"
+        }
+      ]
+    },
+    {
+      "name": "ResearchValues",
+      "filename": "ResearchValues.csv",
+      "grain": "One supplied research field value for one record",
+      "primary_key": [
+        "research_field_id",
+        "record_id"
+      ],
+      "optional_audit": false,
+      "columns": [
+        {
+          "name": "research_field_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "record_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "project_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "person_id",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "organization_id",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "project_person_id",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "affiliation_id",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "project_organization_id",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "value_text",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "value_number",
+          "type": "real",
+          "nullable": true
+        },
+        {
+          "name": "value_date",
+          "type": "date",
+          "nullable": true
+        },
+        {
+          "name": "value_json",
+          "type": "json",
+          "nullable": false
+        }
+      ],
+      "foreign_keys": [
+        {
+          "column": "research_field_id",
+          "table": "ResearchFields",
+          "target_column": "research_field_id"
+        },
+        {
+          "column": "project_id",
+          "table": "Projects",
+          "target_column": "project_id"
+        },
+        {
+          "column": "person_id",
+          "table": "People",
+          "target_column": "person_id"
+        },
+        {
+          "column": "organization_id",
+          "table": "Organizations",
+          "target_column": "organization_id"
+        },
+        {
+          "column": "project_person_id",
+          "table": "ProjectPeople",
+          "target_column": "project_person_id"
+        },
+        {
+          "column": "affiliation_id",
+          "table": "Affiliations",
+          "target_column": "affiliation_id"
+        },
+        {
+          "column": "project_organization_id",
+          "table": "ProjectOrganizations",
+          "target_column": "project_organization_id"
+        }
+      ]
+    },
+    {
+      "name": "ResearchChoices",
+      "filename": "ResearchChoices.csv",
+      "grain": "One selected option of a multiple-choice research value",
+      "primary_key": [
+        "research_field_id",
+        "record_id",
+        "ordinal"
+      ],
+      "optional_audit": false,
+      "columns": [
+        {
+          "name": "research_field_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "record_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "ordinal",
+          "type": "integer",
+          "nullable": false
+        },
+        {
+          "name": "choice",
+          "type": "text",
+          "nullable": false
+        }
+      ],
+      "foreign_keys": [
+        {
+          "column": "research_field_id",
+          "table": "ResearchFields",
+          "target_column": "research_field_id"
+        }
+      ]
+    },
+    {
+      "name": "Sessions",
+      "filename": "Sessions.csv",
+      "grain": "One referenced interaction",
+      "primary_key": [
+        "session_id"
+      ],
+      "optional_audit": false,
+      "columns": [
+        {
+          "name": "session_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "session_code",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "title",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "session_type_id",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "occurred_on",
+          "type": "date",
+          "nullable": true
+        },
+        {
+          "name": "started_at",
+          "type": "timestamp",
+          "nullable": true
+        },
+        {
+          "name": "time_zone",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "duration_seconds",
+          "type": "real",
+          "nullable": true
+        },
+        {
+          "name": "external_reference",
+          "type": "text",
+          "nullable": true
+        }
+      ],
+      "foreign_keys": [
+        {
+          "column": "session_type_id",
+          "table": "SessionTypes",
+          "target_column": "session_type_id"
+        }
+      ]
+    },
+    {
+      "name": "SessionTypes",
+      "filename": "SessionTypes.csv",
+      "grain": "One session type used by referenced sessions",
+      "primary_key": [
+        "session_type_id"
+      ],
+      "optional_audit": false,
+      "columns": [
+        {
+          "name": "session_type_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "nullable": false
+        }
+      ],
+      "foreign_keys": []
+    },
+    {
+      "name": "ProjectSessions",
+      "filename": "ProjectSessions.csv",
+      "grain": "One research-project/session relationship",
+      "primary_key": [
+        "project_id",
+        "session_id"
+      ],
+      "optional_audit": false,
+      "columns": [
+        {
+          "name": "project_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "session_id",
+          "type": "text",
+          "nullable": false
+        }
+      ],
+      "foreign_keys": [
+        {
+          "column": "project_id",
+          "table": "Projects",
+          "target_column": "project_id"
+        },
+        {
+          "column": "session_id",
+          "table": "Sessions",
+          "target_column": "session_id"
+        }
+      ]
+    },
+    {
+      "name": "SessionPeople",
+      "filename": "SessionPeople.csv",
+      "grain": "One session/person/role relationship",
+      "primary_key": [
+        "session_id",
+        "person_id",
+        "role"
+      ],
+      "optional_audit": false,
+      "columns": [
+        {
+          "name": "session_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "person_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "role",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "participant_session_number",
+          "type": "integer",
+          "nullable": true
+        }
+      ],
+      "foreign_keys": [
+        {
+          "column": "session_id",
+          "table": "Sessions",
+          "target_column": "session_id"
+        },
+        {
+          "column": "person_id",
+          "table": "People",
+          "target_column": "person_id"
+        }
+      ]
+    },
+    {
+      "name": "Transcripts",
+      "filename": "Transcripts.csv",
+      "grain": "One referenced logical transcript",
+      "primary_key": [
+        "transcript_id"
+      ],
+      "optional_audit": false,
+      "columns": [
+        {
+          "name": "transcript_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "session_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "transcript_code",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "title",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "source_application",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "source_namespace",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "source_external_id",
+          "type": "text",
+          "nullable": true
+        }
+      ],
+      "foreign_keys": [
+        {
+          "column": "session_id",
+          "table": "Sessions",
+          "target_column": "session_id"
+        }
+      ]
+    },
+    {
+      "name": "TranscriptRevisions",
+      "filename": "TranscriptRevisions.csv",
+      "grain": "One frozen source revision",
+      "primary_key": [
+        "transcript_revision_id"
+      ],
+      "optional_audit": false,
+      "columns": [
+        {
+          "name": "transcript_revision_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "transcript_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "revision_number",
+          "type": "integer",
+          "nullable": false
+        },
+        {
+          "name": "source_asset_sha256",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "source_content_sha256",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "source_format",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "import_adapter",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "adapter_version",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "source_modified_at",
+          "type": "timestamp",
+          "nullable": true
+        },
+        {
+          "name": "media_sha256",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "source_metadata_json",
+          "type": "json",
+          "nullable": false
+        }
+      ],
+      "foreign_keys": [
+        {
+          "column": "transcript_id",
+          "table": "Transcripts",
+          "target_column": "transcript_id"
+        }
+      ]
+    },
+    {
+      "name": "Speakers",
+      "filename": "Speakers.csv",
+      "grain": "One revision-specific speaker",
+      "primary_key": [
+        "speaker_id"
+      ],
+      "optional_audit": false,
+      "columns": [
+        {
+          "name": "speaker_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "transcript_revision_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "source_speaker_id",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "label",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "role",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "person_id",
+          "type": "text",
+          "nullable": true
+        }
+      ],
+      "foreign_keys": [
+        {
+          "column": "transcript_revision_id",
+          "table": "TranscriptRevisions",
+          "target_column": "transcript_revision_id"
+        },
+        {
+          "column": "person_id",
+          "table": "People",
+          "target_column": "person_id"
+        }
+      ]
+    },
+    {
+      "name": "Preparations",
+      "filename": "Preparations.csv",
+      "grain": "One immutable preparation",
+      "primary_key": [
+        "preparation_id"
+      ],
+      "optional_audit": false,
+      "columns": [
+        {
+          "name": "preparation_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "transcript_revision_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "revision_number",
+          "type": "integer",
+          "nullable": false
+        },
+        {
+          "name": "source_transcript_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "engine_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "engine_version",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "engine_sha256",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "configuration_json",
+          "type": "json",
+          "nullable": false
+        },
+        {
+          "name": "content_sha256",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "original_offset_convention",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "imported_prepared",
+          "type": "boolean",
+          "nullable": false
+        },
+        {
+          "name": "integrity_status",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp",
+          "nullable": false
+        }
+      ],
+      "foreign_keys": [
+        {
+          "column": "transcript_revision_id",
+          "table": "TranscriptRevisions",
+          "target_column": "transcript_revision_id"
+        }
+      ]
+    },
+    {
+      "name": "Blocks",
+      "filename": "Blocks.csv",
+      "grain": "One prepared source block",
+      "primary_key": [
+        "block_id"
+      ],
+      "optional_audit": false,
+      "columns": [
+        {
+          "name": "block_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "preparation_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "block_label",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "sequence",
+          "type": "integer",
+          "nullable": false
+        },
+        {
+          "name": "speaker_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "full_text",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "timestamp_label",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "start_seconds",
+          "type": "real",
+          "nullable": true
+        },
+        {
+          "name": "end_seconds",
+          "type": "real",
+          "nullable": true
+        }
+      ],
+      "foreign_keys": [
+        {
+          "column": "preparation_id",
+          "table": "Preparations",
+          "target_column": "preparation_id"
+        },
+        {
+          "column": "speaker_id",
+          "table": "Speakers",
+          "target_column": "speaker_id"
+        }
+      ]
+    },
+    {
+      "name": "Sentences",
+      "filename": "Sentences.csv",
+      "grain": "One exact focal source sentence span",
+      "primary_key": [
+        "sentence_id"
+      ],
+      "optional_audit": false,
+      "columns": [
+        {
+          "name": "sentence_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "block_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "sentence_label",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "sequence",
+          "type": "integer",
+          "nullable": false
+        },
+        {
+          "name": "full_text",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "start_character",
+          "type": "integer",
+          "nullable": false
+        },
+        {
+          "name": "end_character",
+          "type": "integer",
+          "nullable": false
+        }
+      ],
+      "foreign_keys": [
+        {
+          "column": "block_id",
+          "table": "Blocks",
+          "target_column": "block_id"
+        }
+      ]
+    },
+    {
+      "name": "Dimensions",
+      "filename": "Dimensions.csv",
+      "grain": "One stable dimension identity",
+      "primary_key": [
+        "dimension_id"
+      ],
+      "optional_audit": false,
+      "columns": [
+        {
+          "name": "dimension_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "dimension_key",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "description",
+          "type": "text",
+          "nullable": true
+        }
+      ],
+      "foreign_keys": []
+    },
+    {
+      "name": "CodebookVersions",
+      "filename": "CodebookVersions.csv",
+      "grain": "One frozen dimension codebook",
+      "primary_key": [
+        "codebook_version_id"
+      ],
+      "optional_audit": false,
+      "columns": [
+        {
+          "name": "codebook_version_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "dimension_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "version",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "content_sha256",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp",
+          "nullable": false
+        }
+      ],
+      "foreign_keys": [
+        {
+          "column": "dimension_id",
+          "table": "Dimensions",
+          "target_column": "dimension_id"
+        }
+      ]
+    },
+    {
+      "name": "Codes",
+      "filename": "Codes.csv",
+      "grain": "One code in one codebook version",
+      "primary_key": [
+        "code_id"
+      ],
+      "optional_audit": false,
+      "columns": [
+        {
+          "name": "code_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "codebook_version_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "code_key",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "sequence",
+          "type": "integer",
+          "nullable": false
+        },
+        {
+          "name": "label",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "definition",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "inclusion_rules",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "exclusion_rules",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "examples",
+          "type": "text",
+          "nullable": true
+        }
+      ],
+      "foreign_keys": [
+        {
+          "column": "codebook_version_id",
+          "table": "CodebookVersions",
+          "target_column": "codebook_version_id"
+        }
+      ]
+    },
+    {
+      "name": "Prompts",
+      "filename": "Prompts.csv",
+      "grain": "One immutable complete prompt/schema reference",
+      "primary_key": [
+        "prompt_version_id"
+      ],
+      "optional_audit": false,
+      "columns": [
+        {
+          "name": "prompt_version_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "codebook_version_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "version",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "prompt_sha256",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "schema_sha256",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "assignment_order_json",
+          "type": "json",
+          "nullable": false
+        },
+        {
+          "name": "compatible_method_json",
+          "type": "json",
+          "nullable": false
+        }
+      ],
+      "foreign_keys": [
+        {
+          "column": "codebook_version_id",
+          "table": "CodebookVersions",
+          "target_column": "codebook_version_id"
+        }
+      ]
+    },
+    {
+      "name": "Configurations",
+      "filename": "Configurations.csv",
+      "grain": "One immutable execution configuration",
+      "primary_key": [
+        "configuration_id"
+      ],
+      "optional_audit": false,
+      "columns": [
+        {
+          "name": "configuration_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "version",
+          "type": "integer",
+          "nullable": false
+        },
+        {
+          "name": "prompt_version_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "provider",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "mechanism",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "requested_model",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "reasoning_effort",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "service_tier",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "method_json",
+          "type": "json",
+          "nullable": false
+        },
+        {
+          "name": "execution_json",
+          "type": "json",
+          "nullable": false
+        },
+        {
+          "name": "content_sha256",
+          "type": "text",
+          "nullable": false
+        }
+      ],
+      "foreign_keys": [
+        {
+          "column": "prompt_version_id",
+          "table": "Prompts",
+          "target_column": "prompt_version_id"
+        }
+      ]
+    },
+    {
+      "name": "ConfigurationPresets",
+      "filename": "ConfigurationPresets.csv",
+      "grain": "One reusable setup identity",
+      "primary_key": [
+        "preset_id"
+      ],
+      "optional_audit": false,
+      "columns": [
+        {
+          "name": "preset_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "archived_at",
+          "type": "timestamp",
+          "nullable": true
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp",
+          "nullable": false
+        }
+      ],
+      "foreign_keys": []
+    },
+    {
+      "name": "ConfigurationPresetVersions",
+      "filename": "ConfigurationPresetVersions.csv",
+      "grain": "One immutable reusable setup version",
+      "primary_key": [
+        "preset_version_id"
+      ],
+      "optional_audit": false,
+      "columns": [
+        {
+          "name": "preset_version_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "preset_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "version",
+          "type": "integer",
+          "nullable": false
+        },
+        {
+          "name": "settings_json",
+          "type": "json",
+          "nullable": false
+        },
+        {
+          "name": "content_sha256",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp",
+          "nullable": false
+        }
+      ],
+      "foreign_keys": [
+        {
+          "column": "preset_id",
+          "table": "ConfigurationPresets",
+          "target_column": "preset_id"
+        }
+      ]
+    },
+    {
+      "name": "ConditionConfigurations",
+      "filename": "ConditionConfigurations.csv",
+      "grain": "One condition/configuration relationship",
+      "primary_key": [
+        "condition_id",
+        "configuration_id"
+      ],
+      "optional_audit": false,
+      "columns": [
+        {
+          "name": "condition_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "configuration_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "sequence",
+          "type": "integer",
+          "nullable": false
+        }
+      ],
+      "foreign_keys": [
+        {
+          "column": "condition_id",
+          "table": "ExperimentConditions",
+          "target_column": "experiment_condition_id"
+        },
+        {
+          "column": "configuration_id",
+          "table": "Configurations",
+          "target_column": "configuration_id"
+        }
+      ]
+    },
+    {
+      "name": "Runs",
+      "filename": "Runs.csv",
+      "grain": "One ordinary run or experiment condition repetition",
+      "primary_key": [
+        "run_id"
+      ],
+      "optional_audit": false,
+      "columns": [
+        {
+          "name": "run_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "project_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "kind",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "execution_mode",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "experiment_condition_id",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "repetition",
+          "type": "integer",
+          "nullable": false
+        },
+        {
+          "name": "rerun_of_id",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "concurrency",
+          "type": "integer",
+          "nullable": false
+        },
+        {
+          "name": "configuration_snapshot_json",
+          "type": "json",
+          "nullable": false
+        },
+        {
+          "name": "state",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "queued_at",
+          "type": "timestamp",
+          "nullable": true
+        },
+        {
+          "name": "started_at",
+          "type": "timestamp",
+          "nullable": true
+        },
+        {
+          "name": "finished_at",
+          "type": "timestamp",
+          "nullable": true
+        },
+        {
+          "name": "owner_device_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "owner_device_name",
+          "type": "text",
+          "nullable": false
+        }
+      ],
+      "foreign_keys": [
+        {
+          "column": "project_id",
+          "table": "Projects",
+          "target_column": "project_id"
+        }
+      ]
+    },
+    {
+      "name": "RunTargets",
+      "filename": "RunTargets.csv",
+      "grain": "One run/preparation/dimension condition",
+      "primary_key": [
+        "run_target_id"
+      ],
+      "optional_audit": false,
+      "columns": [
+        {
+          "name": "run_target_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "run_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "sequence",
+          "type": "integer",
+          "nullable": false
+        },
+        {
+          "name": "preparation_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "configuration_id",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "dimension_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "codebook_version_id",
+          "type": "text",
+          "nullable": false
+        }
+      ],
+      "foreign_keys": [
+        {
+          "column": "run_id",
+          "table": "Runs",
+          "target_column": "run_id"
+        },
+        {
+          "column": "preparation_id",
+          "table": "Preparations",
+          "target_column": "preparation_id"
+        },
+        {
+          "column": "configuration_id",
+          "table": "Configurations",
+          "target_column": "configuration_id"
+        },
+        {
+          "column": "dimension_id",
+          "table": "Dimensions",
+          "target_column": "dimension_id"
+        },
+        {
+          "column": "codebook_version_id",
+          "table": "CodebookVersions",
+          "target_column": "codebook_version_id"
+        }
+      ]
+    },
+    {
+      "name": "ResultSelections",
+      "filename": "ResultSelections.csv",
+      "grain": "One chosen target for project/transcript/dimension",
+      "primary_key": [
+        "project_id",
+        "transcript_id",
+        "dimension_id"
+      ],
+      "optional_audit": false,
+      "columns": [
+        {
+          "name": "project_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "transcript_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "dimension_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "run_target_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "selected_at",
+          "type": "timestamp",
+          "nullable": false
+        },
+        {
+          "name": "selected_by",
+          "type": "text",
+          "nullable": false
+        }
+      ],
+      "foreign_keys": [
+        {
+          "column": "project_id",
+          "table": "Projects",
+          "target_column": "project_id"
+        },
+        {
+          "column": "transcript_id",
+          "table": "Transcripts",
+          "target_column": "transcript_id"
+        },
+        {
+          "column": "dimension_id",
+          "table": "Dimensions",
+          "target_column": "dimension_id"
+        },
+        {
+          "column": "run_target_id",
+          "table": "RunTargets",
+          "target_column": "run_target_id"
+        }
+      ]
+    },
+    {
+      "name": "Assessments",
+      "filename": "Assessments.csv",
+      "grain": "One selected valid block/dimension assessment",
+      "primary_key": [
+        "assessment_id"
+      ],
+      "optional_audit": false,
+      "columns": [
+        {
+          "name": "assessment_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "task_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "run_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "run_target_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "transcript_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "transcript_revision_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "preparation_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "block_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "focal_block_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "speaker_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "person_id",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "dimension_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "codebook_version_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "codebook_version",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "prompt_version_id",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "configuration_id",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "outcome",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "origin",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "parent_assessment_id",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "author",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "change_reason",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp",
+          "nullable": false
+        },
+        {
+          "name": "assignment_count",
+          "type": "integer",
+          "nullable": false
+        },
+        {
+          "name": "distinct_code_count",
+          "type": "integer",
+          "nullable": false
+        },
+        {
+          "name": "full_focal_text",
+          "type": "text",
+          "nullable": false
+        }
+      ],
+      "foreign_keys": [
+        {
+          "column": "task_id",
+          "table": "TaskStatus",
+          "target_column": "task_id"
+        },
+        {
+          "column": "run_id",
+          "table": "Runs",
+          "target_column": "run_id"
+        },
+        {
+          "column": "run_target_id",
+          "table": "RunTargets",
+          "target_column": "run_target_id"
+        },
+        {
+          "column": "transcript_id",
+          "table": "Transcripts",
+          "target_column": "transcript_id"
+        },
+        {
+          "column": "transcript_revision_id",
+          "table": "TranscriptRevisions",
+          "target_column": "transcript_revision_id"
+        },
+        {
+          "column": "preparation_id",
+          "table": "Preparations",
+          "target_column": "preparation_id"
+        },
+        {
+          "column": "block_id",
+          "table": "Blocks",
+          "target_column": "block_id"
+        },
+        {
+          "column": "speaker_id",
+          "table": "Speakers",
+          "target_column": "speaker_id"
+        },
+        {
+          "column": "person_id",
+          "table": "People",
+          "target_column": "person_id"
+        },
+        {
+          "column": "dimension_id",
+          "table": "Dimensions",
+          "target_column": "dimension_id"
+        },
+        {
+          "column": "codebook_version_id",
+          "table": "CodebookVersions",
+          "target_column": "codebook_version_id"
+        },
+        {
+          "column": "prompt_version_id",
+          "table": "Prompts",
+          "target_column": "prompt_version_id"
+        },
+        {
+          "column": "configuration_id",
+          "table": "Configurations",
+          "target_column": "configuration_id"
+        }
+      ]
+    },
+    {
+      "name": "Assignments",
+      "filename": "Assignments.csv",
+      "grain": "One original ordered code/evidence assignment",
+      "primary_key": [
+        "assignment_id"
+      ],
+      "optional_audit": false,
+      "columns": [
+        {
+          "name": "assignment_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "assessment_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "ordinal",
+          "type": "integer",
+          "nullable": false
+        },
+        {
+          "name": "code_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "code",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "supporting_text",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "source_sentence_ids_json",
+          "type": "json",
+          "nullable": false
+        }
+      ],
+      "foreign_keys": [
+        {
+          "column": "assessment_id",
+          "table": "Assessments",
+          "target_column": "assessment_id"
+        },
+        {
+          "column": "code_id",
+          "table": "Codes",
+          "target_column": "code_id"
+        }
+      ]
+    },
+    {
+      "name": "Evidence",
+      "filename": "Evidence.csv",
+      "grain": "One selected sentence supporting one assignment",
+      "primary_key": [
+        "assignment_id",
+        "ordinal"
+      ],
+      "optional_audit": false,
+      "columns": [
+        {
+          "name": "assignment_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "ordinal",
+          "type": "integer",
+          "nullable": false
+        },
+        {
+          "name": "sentence_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "source_sentence_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "block_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "start_character",
+          "type": "integer",
+          "nullable": false
+        },
+        {
+          "name": "end_character",
+          "type": "integer",
+          "nullable": false
+        },
+        {
+          "name": "span_ordinal",
+          "type": "integer",
+          "nullable": false
+        },
+        {
+          "name": "sentence_text",
+          "type": "text",
+          "nullable": false
+        }
+      ],
+      "foreign_keys": [
+        {
+          "column": "assignment_id",
+          "table": "Assignments",
+          "target_column": "assignment_id"
+        },
+        {
+          "column": "sentence_id",
+          "table": "Sentences",
+          "target_column": "sentence_id"
+        },
+        {
+          "column": "block_id",
+          "table": "Blocks",
+          "target_column": "block_id"
+        }
+      ]
+    },
+    {
+      "name": "TaskStatus",
+      "filename": "TaskStatus.csv",
+      "grain": "One requested focal-block/dimension task, including missing work",
+      "primary_key": [
+        "task_id"
+      ],
+      "optional_audit": false,
+      "columns": [
+        {
+          "name": "task_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "run_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "run_target_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "preparation_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "block_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "input_order",
+          "type": "integer",
+          "nullable": false
+        },
+        {
+          "name": "status",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "status_reason",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "attempt_count",
+          "type": "integer",
+          "nullable": false
+        },
+        {
+          "name": "selected_assessment_id",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "request_sha256",
+          "type": "text",
+          "nullable": true
+        }
+      ],
+      "foreign_keys": [
+        {
+          "column": "run_id",
+          "table": "Runs",
+          "target_column": "run_id"
+        },
+        {
+          "column": "run_target_id",
+          "table": "RunTargets",
+          "target_column": "run_target_id"
+        },
+        {
+          "column": "preparation_id",
+          "table": "Preparations",
+          "target_column": "preparation_id"
+        },
+        {
+          "column": "block_id",
+          "table": "Blocks",
+          "target_column": "block_id"
+        },
+        {
+          "column": "selected_assessment_id",
+          "table": "Assessments",
+          "target_column": "assessment_id"
+        }
+      ]
+    },
+    {
+      "name": "Annotations",
+      "filename": "Annotations.csv",
+      "grain": "One immutable note/flag event for included results",
+      "primary_key": [
+        "annotation_id"
+      ],
+      "optional_audit": false,
+      "columns": [
+        {
+          "name": "annotation_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "task_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "assessment_id",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "assignment_id",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "parent_annotation_id",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "kind",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "body",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "author",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp",
+          "nullable": false
+        }
+      ],
+      "foreign_keys": [
+        {
+          "column": "task_id",
+          "table": "TaskStatus",
+          "target_column": "task_id"
+        }
+      ]
+    },
+    {
+      "name": "Experiments",
+      "filename": "Experiments.csv",
+      "grain": "One referenced frozen experiment",
+      "primary_key": [
+        "experiment_id"
+      ],
+      "optional_audit": true,
+      "columns": [
+        {
+          "name": "experiment_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "project_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "purpose",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "design_json",
+          "type": "json",
+          "nullable": false
+        },
+        {
+          "name": "frozen_at",
+          "type": "timestamp",
+          "nullable": true
+        }
+      ],
+      "foreign_keys": [
+        {
+          "column": "project_id",
+          "table": "Projects",
+          "target_column": "project_id"
+        }
+      ]
+    },
+    {
+      "name": "ExperimentConditions",
+      "filename": "ExperimentConditions.csv",
+      "grain": "One referenced experiment condition",
+      "primary_key": [
+        "experiment_condition_id"
+      ],
+      "optional_audit": true,
+      "columns": [
+        {
+          "name": "experiment_condition_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "experiment_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "sequence",
+          "type": "integer",
+          "nullable": false
+        },
+        {
+          "name": "configuration_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "concurrency",
+          "type": "integer",
+          "nullable": false
+        }
+      ],
+      "foreign_keys": [
+        {
+          "column": "experiment_id",
+          "table": "Experiments",
+          "target_column": "experiment_id"
+        },
+        {
+          "column": "configuration_id",
+          "table": "Configurations",
+          "target_column": "configuration_id"
+        }
+      ]
+    },
+    {
+      "name": "Attempts",
+      "filename": "Attempts.csv",
+      "grain": "One participant/smoke attempt; usage remains nullable",
+      "primary_key": [
+        "attempt_id"
+      ],
+      "optional_audit": true,
+      "columns": [
+        {
+          "name": "attempt_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "run_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "task_id",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "kind",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "smoke_key",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "number",
+          "type": "integer",
+          "nullable": false
+        },
+        {
+          "name": "session_id",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "request_id",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "dispatch_at",
+          "type": "timestamp",
+          "nullable": false
+        },
+        {
+          "name": "started_at",
+          "type": "timestamp",
+          "nullable": true
+        },
+        {
+          "name": "finished_at",
+          "type": "timestamp",
+          "nullable": true
+        },
+        {
+          "name": "duration_seconds",
+          "type": "real",
+          "nullable": true
+        },
+        {
+          "name": "exit_status",
+          "type": "integer",
+          "nullable": true
+        },
+        {
+          "name": "state",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "effective_model",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "effective_reasoning",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "effective_service_tier",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "input_tokens",
+          "type": "integer",
+          "nullable": true
+        },
+        {
+          "name": "cached_input_tokens",
+          "type": "integer",
+          "nullable": true
+        },
+        {
+          "name": "output_tokens",
+          "type": "integer",
+          "nullable": true
+        },
+        {
+          "name": "reasoning_tokens",
+          "type": "integer",
+          "nullable": true
+        },
+        {
+          "name": "cost_amount",
+          "type": "real",
+          "nullable": true
+        },
+        {
+          "name": "currency",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "error_kind",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "error_details",
+          "type": "text",
+          "nullable": true
+        }
+      ],
+      "foreign_keys": [
+        {
+          "column": "run_id",
+          "table": "Runs",
+          "target_column": "run_id"
+        },
+        {
+          "column": "task_id",
+          "table": "TaskStatus",
+          "target_column": "task_id"
+        }
+      ]
+    }
+  ],
+  "ordering": {
+    "run_targets": "Frozen run-target sequence",
+    "Assessments": "Target sequence, canonical task input_order",
+    "Assignments": "Assessment order then returned ordinal",
+    "Evidence": "Assignment order then source sentence ordinal",
+    "TaskStatus": "Target sequence then canonical input_order",
+    "metadata": "Stable primary-key order"
+  },
+  "derived_fields": {
+    "Assessments.assignment_count": "count(Assignments for assessment_id)",
+    "Assessments.distinct_code_count": "count(distinct code_id for assessment_id)",
+    "Assessments.full_focal_text": "Blocks.full_text without normalization",
+    "Assignments.supporting_text": "Exact merged adjacent source spans; LF between nonadjacent spans",
+    "Assignments.source_sentence_ids_json": "Ordered array of source sentence labels, not UUIDs",
+    "Evidence.span_ordinal": "Increment when selected sentences cease to be adjacent in source sequence",
+    "TaskStatus.attempt_count": "Participant attempts only; exclude smoke"
+  },
+  "closure_rules": [
+    "Include all referenced codebook, prompt, configuration, source, speaker, session and research records",
+    "If an experiment run is included, Experiments and ExperimentConditions become required",
+    "Original ancestors of selected revisions are retained as provenance in audit assets; parent IDs need not point to another selected assessment row",
+    "TaskStatus includes all tasks in selected targets, even when assessments do not exist",
+    "TaskStatus.selected_assessment_id is set only when that assessment is included in this export scope",
+    "ResultSelections contains actual selected targets in scope; an explicit historical export need not invent selection rows",
+    "Notes/flags never filter outcomes automatically",
+    "No join against multi-valued affiliations or organization roles may multiply assessment/assignment rows"
+  ],
+  "manifest_required": [
+    "export_id",
+    "contract_version",
+    "exporter_version",
+    "created_at",
+    "scope",
+    "selection_snapshot",
+    "metadata_snapshot_sha256",
+    "canonical_order",
+    "counts_by_table",
+    "task_status_counts",
+    "source_hashes",
+    "request_hashes",
+    "configuration_hashes",
+    "file_sha256",
+    "limitations",
+    "text_and_sheet_exceptions"
+  ]
+}

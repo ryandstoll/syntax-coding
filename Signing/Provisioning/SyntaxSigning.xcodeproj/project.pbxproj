@@ -1,0 +1,17 @@
+// !$*UTF8*$!
+{ archiveVersion = 1; classes = {}; objectVersion = 56; objects = {
+000000000000000000000001 = {isa = PBXProject; attributes = {LastUpgradeCheck = 2600; TargetAttributes = {000000000000000000000002 = {DevelopmentTeam = 3CCKFLGVCW; ProvisioningStyle = Automatic; SystemCapabilities = {com.apple.iCloud = {enabled = 1;};};};};}; buildConfigurationList = 000000000000000000000005; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; knownRegions = (en, Base); mainGroup = 000000000000000000000003; productRefGroup = 000000000000000000000004; projectDirPath = ""; projectRoot = ""; targets = (000000000000000000000002); };
+000000000000000000000002 = {isa = PBXNativeTarget; buildConfigurationList = 000000000000000000000008; buildPhases = (00000000000000000000000B); buildRules = (); dependencies = (); name = SyntaxSigningCheck; productName = SyntaxSigningCheck; productReference = 00000000000000000000000D; productType = "com.apple.product-type.application"; };
+000000000000000000000003 = {isa = PBXGroup; children = (00000000000000000000000C, 000000000000000000000004); sourceTree = "<group>"; };
+000000000000000000000004 = {isa = PBXGroup; children = (00000000000000000000000D); name = Products; sourceTree = "<group>"; };
+000000000000000000000005 = {isa = XCConfigurationList; buildConfigurations = (000000000000000000000006, 000000000000000000000007); defaultConfigurationIsVisible = 0; defaultConfigurationName = Debug; };
+000000000000000000000006 = {isa = XCBuildConfiguration; buildSettings = {SDKROOT = macosx; MACOSX_DEPLOYMENT_TARGET = 14.0;}; name = Debug; };
+000000000000000000000007 = {isa = XCBuildConfiguration; buildSettings = {SDKROOT = macosx; MACOSX_DEPLOYMENT_TARGET = 14.0;}; name = Release; };
+000000000000000000000008 = {isa = XCConfigurationList; buildConfigurations = (000000000000000000000009, 00000000000000000000000A); defaultConfigurationIsVisible = 0; defaultConfigurationName = Debug; };
+000000000000000000000009 = {isa = XCBuildConfiguration; buildSettings = {ARCHS = arm64; CODE_SIGN_ENTITLEMENTS = CloudKit.entitlements; CODE_SIGN_STYLE = Automatic; CODE_SIGN_IDENTITY = "Apple Development"; DEVELOPMENT_TEAM = 3CCKFLGVCW; ENABLE_HARDENED_RUNTIME = YES; GENERATE_INFOPLIST_FILE = YES; MARKETING_VERSION = 0.8.0; CURRENT_PROJECT_VERSION = 17; PRODUCT_BUNDLE_IDENTIFIER = "io.pathways.syntax"; PRODUCT_NAME = "$(TARGET_NAME)";}; name = Debug; };
+00000000000000000000000A = {isa = XCBuildConfiguration; buildSettings = {ARCHS = arm64; CODE_SIGN_ENTITLEMENTS = CloudKit.entitlements; CODE_SIGN_STYLE = Automatic; CODE_SIGN_IDENTITY = "Apple Development"; DEVELOPMENT_TEAM = 3CCKFLGVCW; ENABLE_HARDENED_RUNTIME = YES; GENERATE_INFOPLIST_FILE = YES; MARKETING_VERSION = 0.8.0; CURRENT_PROJECT_VERSION = 17; PRODUCT_BUNDLE_IDENTIFIER = "io.pathways.syntax"; PRODUCT_NAME = "$(TARGET_NAME)";}; name = Release; };
+00000000000000000000000B = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (00000000000000000000000E); runOnlyForDeploymentPostprocessing = 0;};
+00000000000000000000000C = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = main.c; sourceTree = "<group>";};
+00000000000000000000000D = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SyntaxSigningCheck.app; sourceTree = BUILT_PRODUCTS_DIR;};
+00000000000000000000000E = {isa = PBXBuildFile; fileRef = 00000000000000000000000C;};
+}; rootObject = 000000000000000000000001; }

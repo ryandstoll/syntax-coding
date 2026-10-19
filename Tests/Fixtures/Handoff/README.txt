@@ -1,0 +1,1 @@
+These handoff fixtures contain fictional names, research references and transcript text. PrivateAlice and PrivateGuide are synthetic test labels. Unicode combining characters, emoji and escaped line endings deliberately exercise lossless import and de-identification. Do not replace these fixtures with participant data.

@@ -1,0 +1,39 @@
+{
+  "worker": "syntax-private-updates",
+  "route": "updates.eighthclimelabs.com/syntax/*",
+  "note": "Deploy as a separate path route; never replace Verbatim’s custom hostname or route.",
+  "bucket": "ecl-syntax-updates",
+  "metadata": {
+    "main_module": "worker.mjs",
+    "compatibility_date": "2026-10-17",
+    "bindings": [
+      {
+        "type": "r2_bucket",
+        "name": "RELEASES",
+        "bucket_name": "ecl-syntax-updates"
+      },
+      {
+        "type": "ratelimit",
+        "name": "AUTH_LIMIT",
+        "namespace_id": "1002",
+        "simple": {
+          "limit": 120,
+          "period": 60
+        }
+      }
+    ],
+    "observability": {
+      "enabled": true,
+      "redact_query_string": true,
+      "logs": {
+        "enabled": true,
+        "invocation_logs": false,
+        "head_sampling_rate": 1
+      },
+      "traces": {
+        "enabled": true,
+        "head_sampling_rate": 0.1
+      }
+    }
+  }
+}

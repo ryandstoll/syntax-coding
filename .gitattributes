@@ -1,0 +1,8 @@
+* text=auto eol=lf
+*.png binary
+*.icns binary
+*.otf binary
+# Coding prompts and protocol fixtures must preserve their exact bytes.
+"Resources/LOC-0.3 Master Prompt.txt" -text -whitespace
+Tests/Fixtures/** -text
+Engine/pricing_source.md -text -whitespace

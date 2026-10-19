@@ -1,0 +1,58 @@
+# Build products and reconstructable dependencies
+/.build/
+/Runtime/
+/.runtime-bootstrap-*/
+/dist/
+/UpdateService/node_modules/
+/Signing/Provisioning/DerivedData/
+/Signing/Provisioning/DeveloperID/
+*.app/
+*.xcarchive/
+*.dmg
+*.zip
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+
+# Research libraries, inputs/exports and local verification history
+/Development Library/
+/Verification/
+/Imports/
+/Exports/
+*.syntaxlibrary/
+*.verbatim/
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.db-wal
+*.db-shm
+/Documentation/README History*.md
+
+# Device credentials and machine-specific deployment/signing configuration
+/Private Update Access/
+/UpdateService/deployment.json
+/Signing/Distribution.json
+*.private.json
+*.activation-code.txt
+auth.json
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.p12
+*.pfx
+*.provisionprofile
+*.mobileprovision
+/Signing/Profiles/
+/Signing/Provisioning/*.log
+
+# Local editor and operating-system state
+.DS_Store
+xcuserdata/
+*.xcuserstate
+.idea/
+.vscode/
+*.swp

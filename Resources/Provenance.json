@@ -1,0 +1,20 @@
+{
+  "new_application": "Syntax",
+  "bundle_id": "io.pathways.syntax",
+  "implementation": "New; no code imported from the existing Gloss application",
+  "reused": [
+    {
+      "kind": "Shared Verbatim design system",
+      "source": "verbatim-transcription/Sources/EighthClimeDesign"
+    },
+    {
+      "kind": "Pinned preparation sentence function/configuration",
+      "source": "preprocessing-app/engine"
+    },
+    {
+      "kind": "Third-party Python/spaCy/openpyxl dependency runtime",
+      "source": "preprocessing-app/.runtime/python"
+    }
+  ],
+  "source_paths": "Historical source locations relative to the syntax-system workspace; no sibling checkout is required to build Syntax."
+}

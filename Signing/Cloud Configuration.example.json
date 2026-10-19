@@ -1,0 +1,6 @@
+{
+  "container": "iCloud.io.pathways.syntax",
+  "team_id": "3CCKFLGVCW",
+  "environment": "Production",
+  "profile": "/absolute/path/to/Syntax Production.provisionprofile"
+}
