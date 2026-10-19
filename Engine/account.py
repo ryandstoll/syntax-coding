@@ -9,9 +9,18 @@ def executable(explicit=None):
     require(result,'Install the official Codex CLI or choose its executable in Settings.');return str(Path(result).resolve())
 def environment():
     env={k:v for k,v in os.environ.items() if k not in ['OPENAI_API_KEY','CODEX_API_KEY','CODEX_ACCESS_TOKEN','OPENAI_BASE_URL','OPENAI_ORG_ID','OPENAI_PROJECT_ID','PYTHONHOME','PYTHONPATH']}
+    if os.environ.get("SYNTAX_APP_ENVIRONMENT") in ["development","test"]:
+        for key in list(env):
+            if key.startswith(("CODEX_","OPENAI_")) and key != "CODEX_HOME":env.pop(key,None)
+        home=Path(os.environ["SYNTAX_WORKSPACE_ROOT"])/"Codex"
+        require(not home.is_symlink() and home.resolve().is_relative_to(Path(os.environ["SYNTAX_WORKSPACE_ROOT"]).resolve()),"Development credentials cannot use an external linked folder.")
+        home.mkdir(parents=True,exist_ok=True,mode=0o700);env["CODEX_HOME"]=str(home)
     return env
+def isolation_args():
+    return ['-c','cli_auth_credentials_store="file"'] if os.environ.get("SYNTAX_APP_ENVIRONMENT") in ["development","test"] else []
+
 async def account(cli,command='status',on_login=None):
-    proc=await asyncio.create_subprocess_exec(cli,'app-server','--listen','stdio://',stdin=asyncio.subprocess.PIPE,stdout=asyncio.subprocess.PIPE,stderr=asyncio.subprocess.PIPE,env=environment())
+    proc=await asyncio.create_subprocess_exec(cli,*isolation_args(),'app-server','--listen','stdio://',stdin=asyncio.subprocess.PIPE,stdout=asyncio.subprocess.PIPE,stderr=asyncio.subprocess.PIPE,env=environment())
     diagnostics=asyncio.create_task(proc.stderr.read());counter=0
     async def call(method,params=None):
         nonlocal counter

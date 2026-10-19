@@ -1,6 +1,6 @@
 """Relational data export with exact evidence, typed Excel and canonical JSONL."""
 from pathlib import Path
-import csv,io,json,math,shutil,time
+import csv,io,json,math,os,shutil,time
 from common import now,uid,canonical,digest,atomic,require,spans_text
 from results import listing,detail,selected_where,BASE
 ROOT=Path(__file__).resolve().parent
@@ -177,7 +177,7 @@ def export(repo,request):
             estimates=pricing.export_estimates(repo,[r['run_id'] for r in tables.get('Runs',[])])
             atomic(staging/'API Cost Estimates.jsonl',''.join(canonical(v)+'\n' for v in estimates))
         selection=tables.get('ResultSelections',[]);counts={k:len(v) for k,v in tables.items()};files={p.name:digest(p.read_bytes()) for p in staging.iterdir() if p.is_file()}
-        manifest={'export_id':eid,'application':'Syntax','contract_version':contract['version'],'exporter_version':'0.2.0','package_kind':'research' if research_only else 'coding','created_at':now(),'scope':filters,'selection_snapshot':selection,'counts_by_table':counts,'task_status_counts':{s:sum(t['status']==s for t in tables.get('TaskStatus',[])) for s in ['Pending','Running','Valid','Request Failed','Validation Failed']},'file_sha256':files,'limitations':limitation_notes,'text_and_sheet_exceptions':exceptions,'elapsed_seconds':time.monotonic()-start}
+        manifest={'environment':{'kind':os.environ.get('SYNTAX_APP_ENVIRONMENT','production'),'simulated':os.environ.get('SYNTAX_SIMULATED_CODING')=='1'},'export_id':eid,'application':'Syntax','contract_version':contract['version'],'exporter_version':'0.2.0','package_kind':'research' if research_only else 'coding','created_at':now(),'scope':filters,'selection_snapshot':selection,'counts_by_table':counts,'task_status_counts':{s:sum(t['status']==s for t in tables.get('TaskStatus',[])) for s in ['Pending','Running','Valid','Request Failed','Validation Failed']},'file_sha256':files,'limitations':limitation_notes,'text_and_sheet_exceptions':exceptions,'elapsed_seconds':time.monotonic()-start}
         manifest.update(metadata_snapshot_sha256=digest(canonical(tables).encode('utf-8')),canonical_order=contract['ordering'],
             source_hashes={r['transcript_revision_id']:r['source_content_sha256'] for r in tables.get('TranscriptRevisions',[])},
             request_hashes={r['task_id']:r['request_sha256'] for r in tables.get('TaskStatus',[]) if r.get('request_sha256')},

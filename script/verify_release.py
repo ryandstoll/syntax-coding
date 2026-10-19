@@ -8,8 +8,9 @@ from pathlib import Path
 import plistlib
 import subprocess
 import uuid
+import shutil
 
-p = argparse.ArgumentParser(); p.add_argument('--app', required=True, type=Path); p.add_argument('--date', required=True)
+p = argparse.ArgumentParser(); p.add_argument('--app', required=True, type=Path); p.add_argument('--date', required=True); p.add_argument('--no-global-report',action='store_true')
 a = p.parse_args(); app = a.app.resolve(); root = Path(__file__).resolve().parents[1]
 env = dict(os.environ, DEVELOPER_DIR='/Applications/Xcode.app/Contents/Developer')
 
@@ -54,5 +55,6 @@ report = {'verified_at_utc': datetime.now(timezone.utc).isoformat(), 'status': '
           'checks': checks, 'extracted_checks': extracted_checks, 'extracted_files_exact_match': True,
           'architecture': 'Apple Silicon', 'minimum_macos': info['LSMinimumSystemVersion'], 'research_files_in_release': 0}
 (app.parent / 'Release Verification.json').write_text(json.dumps(report, indent=2) + '\n')
-(root / 'Verification/Release Verification.json').write_text(json.dumps(report, indent=2) + '\n')
+if not a.no_global_report:(root / 'Verification/Release Verification.json').write_text(json.dumps(report, indent=2) + '\n')
+shutil.rmtree(extracted)
 print(archive)

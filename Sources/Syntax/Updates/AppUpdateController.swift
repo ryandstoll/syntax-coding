@@ -23,16 +23,16 @@ import Sparkle
     private var preparationTask: Task<Void, Never>?
     private var started = false
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = AppEnvironment.current.defaults) {
         self.defaults = defaults
-        automaticChecks = defaults.object(forKey: "syntaxAutomaticUpdateChecks") as? Bool ?? true
+        automaticChecks = AppEnvironment.current.isProduction ? (defaults.object(forKey: "syntaxAutomaticUpdateChecks") as? Bool ?? true) : false
         super.init()
     }
     func attach(_ store: AppStore) {
         self.store = store
         guard !started else { return }; started = true
         // Never contact production or read production credentials from test/QA hosts.
-        guard Bundle.main.bundleIdentifier == "io.pathways.syntax", !CommandLine.arguments.contains("--library"), Bundle.main.object(forInfoDictionaryKey:"SyntaxDistribution") as? Bool == true else {
+        guard AppEnvironment.current.isProduction, Bundle.main.bundleIdentifier == "io.pathways.syntax", !CommandLine.arguments.contains("--library"), Bundle.main.object(forInfoDictionaryKey:"SyntaxDistribution") as? Bool == true else {
             message="Private updates are available in the installed, signed Syntax release.";return
         }
         enabled=true

@@ -21,7 +21,7 @@ import Combine
     private var reservationTask:Task<Date,Error>?
     private var queuedInvitation: CKShare.Metadata?
     let mutations: Set<String>=["save_record","save_profile","save_relationship","save_research_field","import_transcript","codebook_save","codebook_delete","codebook_restore","codebook_draft","codebook_draft_discard","codebook_draft_publish","configuration_save","configuration_archive","link_project_person","link_project_organization","permit_codebook","queue_run","queue_experiment","manual_save","select_target","annotation","pricing_refresh","estimate_run"]
-    var containerID: String? { Bundle.main.object(forInfoDictionaryKey:"SyntaxCloudKitContainer") as? String }
+    var containerID: String? { guard AppEnvironment.current.isProduction else { return nil }; return Bundle.main.object(forInfoDictionaryKey:"SyntaxCloudKitContainer") as? String }
     var available: Bool { containerID != nil }
     var shared: Bool { connection != nil && (!sharingKnown || connection?.shared == true || connection?.scope == "shared") }
     var editing: Bool { reservationExpires>Date() }
@@ -42,6 +42,7 @@ import Combine
         try JSONEncoder().encode(connection).write(to:directory.appendingPathComponent("Cloud Connection.json"),options:.atomic)
     }
     func attach() async {
+        guard AppEnvironment.current.isProduction else { message="iCloud is disabled in development and QA.";return }
         guard let store else { return }
         if root != store.engine.library {
             guard !busy else { return }

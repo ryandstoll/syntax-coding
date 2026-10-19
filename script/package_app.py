@@ -9,13 +9,27 @@ def macho(p):
         with p.open('rb') as f:return f.read(4) in MAGIC
     return False
 
-def package(binary,destination,identity=None,version='0.9.0',build='19',cloud_config=None):
+def package(binary,destination,identity=None,version=None,build=None,cloud_config=None,environment='development'):
+    from release_support import version as release_version
+    release=release_version(ROOT)
+    if version is not None and version!=release['version']:raise ValueError('Release.json is the version authority.')
+    if build is not None and str(build)!=str(release['build']):raise ValueError('Release.json is the build authority.')
+    version=release['version'];build=release['build']
+    if environment=='development' and (identity or cloud_config):raise ValueError('Development packaging cannot consume production signing or cloud configuration.')
+    if environment=='production' and not (identity and cloud_config):raise ValueError('Production packaging requires explicit signing and Production cloud configuration.')
+    executable='Syntax' if environment=='production' else 'SyntaxDevelopment'
+    if environment=='production' and json.loads(Path(cloud_config).read_text())['environment']!='Production':raise ValueError('Production packaging requires the Production CloudKit environment.')
+    candidate=Path(destination).resolve()
+    for forbidden in [Path('/Applications/Syntax.app'),Path.home()/'Library/Application Support/Syntax']:
+        f=forbidden.resolve()
+        if candidate==f or candidate.is_relative_to(f) or f.is_relative_to(candidate):raise ValueError('Packaging cannot replace installed Syntax or production data.')
+    if environment=='development' and (ROOT/'dist/Releases').resolve() in [candidate,*candidate.parents]:raise ValueError('Development output cannot target release archives.')
     cloud=None
     if cloud_config:
         cloud=json.loads(Path(cloud_config).read_text())
         if not identity:raise ValueError('CloudKit requires a real Apple signing identity.')
         if cloud['container']!='iCloud.io.pathways.syntax' or cloud['team_id']!='3CCKFLGVCW':raise ValueError('Use Syntax’s separate cloud container and developer team.')
-        profile=Path(cloud['profile']).expanduser().resolve()
+        profile=Path(cloud['profile']).expanduser();profile=(profile if profile.is_absolute() else ROOT/profile).resolve()
         raw=run(['/usr/bin/security','cms','-D','-i',profile]).stdout;value=plistlib.loads(raw.encode());ent=value['Entitlements']
         from datetime import datetime,timezone
         if value['ExpirationDate'].replace(tzinfo=timezone.utc)<=datetime.now(timezone.utc):raise ValueError('Cloud provisioning profile expired.')
@@ -37,7 +51,7 @@ def package(binary,destination,identity=None,version='0.9.0',build='19',cloud_co
     destination.parent.mkdir(parents=True,exist_ok=True)
     stage=destination.with_name('.Syntax-'+uuid.uuid4().hex+'.app');c=stage/'Contents'
     (c/'MacOS').mkdir(parents=True);(c/'Resources').mkdir();(c/'Frameworks').mkdir()
-    shutil.copy2(binary,c/'MacOS/Syntax')
+    shutil.copy2(binary,c/'MacOS'/executable)
     for name in ['Engine','Runtime']:shutil.copytree(ROOT/name,c/'Resources'/name,ignore=shutil.ignore_patterns('__pycache__','*.pyc','.DS_Store'))
     bundles=list(Path(binary).parent.glob('*.bundle'))
     if Path(binary).parent.name=='MacOS':bundles+=list((Path(binary).parent.parent/'Resources').glob('*.bundle'))
@@ -47,13 +61,15 @@ def package(binary,destination,identity=None,version='0.9.0',build='19',cloud_co
     frameworks=list((ROOT/'.build/artifacts').glob('**/macos-arm64_x86_64/Sparkle.framework'))
     if len(frameworks)!=1:raise ValueError('Resolve the pinned Sparkle package first.')
     run(['/usr/bin/ditto',frameworks[0],c/'Frameworks/Sparkle.framework'])
-    loads=run(['/usr/bin/otool','-l',c/'MacOS/Syntax']).stdout
-    if '@executable_path/../Frameworks' not in loads:run(['/usr/bin/install_name_tool','-add_rpath','@executable_path/../Frameworks',c/'MacOS/Syntax'])
+    loads=run(['/usr/bin/otool','-l',c/'MacOS'/executable]).stdout
+    if '@executable_path/../Frameworks' not in loads:run(['/usr/bin/install_name_tool','-add_rpath','@executable_path/../Frameworks',c/'MacOS'/executable])
     updates=json.loads((ROOT/'Resources/Update Configuration.json').read_text())
-    info={'CFBundleIconFile':'Syntax.icns','CFBundleExecutable':'Syntax','CFBundleIdentifier':'io.pathways.syntax','CFBundleName':'Syntax','CFBundleDisplayName':'Syntax','CFBundlePackageType':'APPL','CFBundleShortVersionString':version,'CFBundleVersion':str(build),'LSMinimumSystemVersion':'14.0','NSPrincipalClass':'NSApplication','NSHighResolutionCapable':True,'NSHumanReadableCopyright':'Eighth Clime Labs','SyntaxDistribution':bool(identity),'SyntaxTranscriptHandoffVersions':[1],
+    info={'CFBundleIconFile':'Syntax.icns','CFBundleExecutable':executable,'CFBundleIdentifier':'io.pathways.syntax' if environment=='production' else 'io.pathways.syntax.development','CFBundleName':'Syntax' if environment=='production' else 'Syntax Development','CFBundleDisplayName':'Syntax' if environment=='production' else 'Syntax Development','CFBundlePackageType':'APPL','CFBundleShortVersionString':version,'CFBundleVersion':str(build),'LSMinimumSystemVersion':'14.0','NSPrincipalClass':'NSApplication','NSHighResolutionCapable':True,'NSHumanReadableCopyright':'Eighth Clime Labs','SyntaxDistribution':bool(identity),'SyntaxTranscriptHandoffVersions':[1],
         'CFBundleDocumentTypes':[{'CFBundleTypeName':'Transcript handoff','CFBundleTypeRole':'Viewer','LSHandlerRank':'Alternate','LSItemContentTypes':['public.json']}],
         'SUFeedURL':updates['feed_url'],'SUPublicEDKey':updates['public_ed_key'],'SUEnableAutomaticChecks':False,'SUAutomaticallyUpdate':False,'SUAllowsAutomaticUpdates':False,'SUEnableSystemProfiling':False,'SUScheduledCheckInterval':86400,'SURequireSignedFeed':True,'SUVerifyUpdateBeforeExtraction':True}
-    if not identity:info['SyntaxDevelopmentRoot']=str(ROOT)
+    info['SyntaxEnvironment']=environment
+    if environment=='development':
+        for key in ['CFBundleDocumentTypes','SUFeedURL','SUPublicEDKey']:info.pop(key,None)
     if cloud:
         info['SyntaxCloudKitContainer']=cloud['container'];info['SyntaxCloudKitEnvironment']=cloud['environment'];info['CKSharingSupported']=True
         shutil.copy2(profile,c/'embedded.provisionprofile')
@@ -95,4 +111,4 @@ def package(binary,destination,identity=None,version='0.9.0',build='19',cloud_co
     destination.with_suffix('.packaging.json').write_text(json.dumps(report,indent=2))
     print(json.dumps({k:report[k] for k in ['app','version','build','distribution','macho_count']}))
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('--binary',required=True,type=Path);p.add_argument('--output',required=True,type=Path);p.add_argument('--identity');p.add_argument('--version',default='0.9.0');p.add_argument('--build',default='19');p.add_argument('--cloud-config',type=Path);a=p.parse_args();package(a.binary,a.output,a.identity,a.version,a.build,a.cloud_config)
+    p=argparse.ArgumentParser();p.add_argument('--binary',required=True,type=Path);p.add_argument('--output',required=True,type=Path);p.add_argument('--identity');p.add_argument('--version');p.add_argument('--build');p.add_argument('--environment',choices=['development','production'],default='development');p.add_argument('--cloud-config',type=Path);a=p.parse_args();package(a.binary,a.output,a.identity,a.version,a.build,a.cloud_config,a.environment)

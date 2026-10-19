@@ -6,6 +6,7 @@ from common import now,uid,canonical,require
 from repository import Repository
 import research,importing,codebooks,codebook_drafts,configurations,experiments,planning,results,exporting,pricing,run_inspection,library_storage,update_safety,library_sync,sync_identity
 from execution import Runner
+import development
 from account import account,executable
 
 MUTATIONS={'save_record','save_profile','save_relationship','save_research_field','import_transcript','codebook_save','codebook_delete','codebook_restore','codebook_draft','codebook_draft_discard','codebook_draft_publish','configuration_save','configuration_archive','link_project_person','link_project_organization','permit_codebook','queue_run','queue_experiment','manual_save','select_target','annotation','pricing_refresh','estimate_run'}
@@ -13,7 +14,8 @@ MUTATIONS={'save_record','save_profile','save_relationship','save_research_field
 class Application:
     def __init__(self,library,resources,emit=lambda obj:None,seed_starter=True):
         self.update_prepared=False
-        self.repo=Repository(library);self.resources=Path(resources);self.emit=emit;self.runner=Runner(self.repo,self.changed)
+        development.safe_path(library,managed=True)
+        self.repo=Repository(library);self.resources=Path(resources);self.emit=emit;self.runner=development.runner(self.repo,self.changed)
         self.repo.db.execute("UPDATE runs SET state='blocked' WHERE state IN ('running','preflight','pausing','cancelling') AND id IN (SELECT run_id FROM run_ownership WHERE device_id=?)",(self.repo.device['id'],));self.repo.db.commit()
         starter=self.resources/'LOC-0.3 Master Prompt.txt'
         if seed_starter and not self.repo.one('SELECT id FROM dimensions LIMIT 1') and starter.exists():
@@ -33,6 +35,7 @@ class Application:
         library_storage.idle(self.repo)
         require(not self.runner.pump_task or self.runner.pump_task.done(),'Let the coding queue finish pausing before managing storage.')
     def switch_library(self,path,create=False,name=None):
+        development.safe_path(path,managed=True)
         self.storage_idle();target=Path(path).expanduser().resolve()
         require(target!=self.repo.root,'This library is already open.')
         require(not (target/'Backup Manifest.json').exists(),'Restore this backup into a new library before opening it.')
@@ -57,7 +60,7 @@ class Application:
         except BaseException:
             if replacement:replacement.close()
             raise
-        old=self.repo;self.repo=replacement;self.runner=Runner(replacement,self.changed);old.close()
+        old=self.repo;self.repo=replacement;self.runner=development.runner(replacement,self.changed);old.close()
         self.changed();return library_storage.status(replacement)
     def changed(self):self.emit({'event':'changed'})
     def snapshot(self):
@@ -77,6 +80,13 @@ class Application:
         (SELECT count(*) FROM tasks t JOIN run_targets rt ON rt.id=t.run_target_id WHERE rt.run_id=r.id AND t.status IN ('Request Failed','Validation Failed')) failure_count FROM runs r JOIN projects p ON p.id=r.project_id ORDER BY r.created_at DESC''')],
         'result_selections':r.rows('SELECT * FROM result_selections'),'experiment_conditions':r.rows('SELECT * FROM experiment_conditions'),'experiments':r.rows('SELECT * FROM experiments ORDER BY created_at DESC'),'settings':{'codex_path':r.setting('codex_path',''),'default_model':r.setting('default_model','gpt-6.1-sol'),'default_reasoning':r.setting('default_reasoning','high'),'default_concurrency':r.setting('default_concurrency',8)}}
     async def call(self,method,p):
+        development.guard(method,p)
+        if method=="development_scenario":
+            require(development.simulated(),"Simulation controls require a simulated workspace.")
+            require(p.get("scenario") in ["normal","slow","request_failure","invalid_response"],"Unknown simulation scenario.")
+            self.repo.set_setting("development_scenario",p["scenario"]);return {"ok":True}
+        if method=="account" and development.simulated():
+            return {"connected":True,"type":"simulation","plan":"Simulated; no account accessed","models":[{"id":"gpt-6.1-sol","name":"Simulated gpt-6.1-sol","reasoning":["low","medium","high"]}]}
         if method=='update_status':return update_safety.status(self)
         if method=='update_prepare':return update_safety.prepare(self)
         if method=='update_abort':return update_safety.abort(self)
@@ -193,6 +203,7 @@ async def main():
         # Recover interrupted file application before verifying a restored replica.
         pass
     app=Application(args.library,args.resources,emit,seed_starter=not args.blank_library)
+    if development.simulated():development.seed(app.repo)
     library_storage.verify(args.library)
     emit({'event':'ready'});app.runner.queue()
     async def backups():

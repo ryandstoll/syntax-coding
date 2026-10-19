@@ -22,7 +22,8 @@ struct UpdateAccess {
 
 /// A device-only credential: never synced with a library or copied into an app bundle.
 struct UpdateCredentialStore {
-    private var query: [String: Any] { [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "io.pathways.syntax.updates", kSecAttrAccount as String: "installation"] }
+    var service: String = AppEnvironment.current.namespace + ".updates"
+    private var query: [String: Any] { [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: "installation"] }
     func read(interactive: Bool = false) throws -> String? {
         var q = query; q[kSecReturnData as String] = true; q[kSecMatchLimit as String] = kSecMatchLimitOne
         if !interactive { let context = LAContext(); context.interactionNotAllowed = true; q[kSecUseAuthenticationContext as String] = context }

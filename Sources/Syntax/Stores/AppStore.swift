@@ -62,9 +62,9 @@ import Foundation
     init() {
         let args=ProcessInfo.processInfo.arguments
         let library:URL
-        if let i=args.firstIndex(of:"--library"),args.count>i+1 { library=URL(fileURLWithPath:args[i+1]) }
+        if let i=args.firstIndex(of:"--library") ?? args.firstIndex(of:"--verification-library"),args.count>i+1 { library=URL(fileURLWithPath:args[i+1]) }
         else if let selected=libraryCatalog.selected { library=selected }
-        else if let root=Bundle.main.object(forInfoDictionaryKey:"SyntaxDevelopmentRoot") as? String,FileManager.default.fileExists(atPath:root+"/Development Library/Workspace.syntaxlibrary/Research.sqlite") { library=URL(fileURLWithPath:root).appendingPathComponent("Development Library/Workspace.syntaxlibrary") }
+        else if AppEnvironment.current.isProduction, let root=Bundle.main.object(forInfoDictionaryKey:"SyntaxDevelopmentRoot") as? String,FileManager.default.fileExists(atPath:root+"/Development Library/Workspace.syntaxlibrary/Research.sqlite") { library=URL(fileURLWithPath:root).appendingPathComponent("Development Library/Workspace.syntaxlibrary") }
         else { library=LibraryCatalog.defaultLibrary }
         engine=EngineClient(library:library)
         engine.onEvent={ [weak self] event in
@@ -88,9 +88,10 @@ import Foundation
                 throw NSError(domain:"Syntax",code:1,userInfo:[NSLocalizedDescriptionKey:"The selected library is unavailable at "+selected.path+". Reconnect its storage and reopen Syntax. No replacement library was created."])
             }
             try engine.start();await refresh();await refreshStorage()
+            if AppEnvironment.current.simulated { connected=try await call("account",["action":"status"]) }
             // Explicit --library launches are isolated fixtures and never migrate or
             // alter the user's selected-library preference.
-            if !ProcessInfo.processInfo.arguments.contains("--library"),libraryCatalog.selected==nil,
+            if AppEnvironment.current.isProduction,!ProcessInfo.processInfo.arguments.contains("--library"),libraryCatalog.selected==nil,
                let root=Bundle.main.object(forInfoDictionaryKey:"SyntaxDevelopmentRoot") as? String,
                engine.library.path.hasPrefix(root+"/Development Library/"),!active {
                 let destination=LibraryCatalog.defaultLibrary

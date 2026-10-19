@@ -25,14 +25,14 @@ struct ConnectionSettingsView:View {
                 VStack(alignment:.leading,spacing:16) {
                     HStack(spacing:12) {
                         ClimeIcon("person.crop.circle",size:20)
-                        Text("ChatGPT").font(EighthClimeType.label(14))
+                        Text(AppEnvironment.current.simulated ? "Simulated coding":"ChatGPT").font(EighthClimeType.label(14))
                         Spacer()
                         if checking { ProgressView().controlSize(.small) }
                         Text(store.connected.bool("connected") ? "Connected":store.connected.values.isEmpty ? "Not checked":"Not connected").foregroundStyle(EighthClimeTheme.secondary)
                         Button("Check connection") { check("status") }.disabled(checking)
-                        Button("Sign in…") { check("login") }.disabled(checking)
+                        Button("Sign in…") { check("login") }.disabled(checking || AppEnvironment.current.simulated)
                     }
-                    Text("Uses your ChatGPT account through the official local Codex CLI.").font(EighthClimeType.caption).foregroundStyle(EighthClimeTheme.secondary)
+                    Text(AppEnvironment.current.simulated ? "Local simulated responses. No account is accessed and no model is called.":(AppEnvironment.current.isProduction ? "Uses your ChatGPT account through the official local Codex CLI.":"Uses your separate development ChatGPT connection through the official local Codex CLI.")).font(EighthClimeType.caption).foregroundStyle(EighthClimeTheme.secondary)
                 }.padding(20).overlay { Rectangle().strokeBorder(EighthClimeTheme.line) }
                 SettingsSection(title:"New coding runs") {
                     SettingsRow(title:"Model") {

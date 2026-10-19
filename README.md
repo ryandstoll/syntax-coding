@@ -74,7 +74,7 @@ An actual import and roundtrip in installed SPSS remains unverified. Automatic r
 
 Production releases are Developer ID signed, Apple notarized and delivered through Syntax’s private Sparkle updater. Update access is configured in **Settings → General**. Before installation, Syntax verifies a recovery backup and protects unfinished coding work.
 
-Current release: **0.9.0, build 19**.
+Installed release at the time of this update: **0.9.0, build 19**. The source candidate is specified by `Release.json`.
 
 ## Development
 
@@ -105,9 +105,11 @@ python3 -m unittest discover -s Tests/Repository -v
 
 The test suite generates synthetic data under the ignored `Verification/` directory. It does not need an existing research library or make participant model requests. With Node.js 22 or later and npm installed, test the private update service using `npm --prefix UpdateService ci` followed by `npm --prefix UpdateService test`.
 
-Development packaging and signed production distribution are separate workflows. Packaging also requires the restored runtime and SwiftPM-resolved Sparkle resources. Keep provisioning profiles and private signing/deployment configuration local; example configurations are included under `Signing/` and `UpdateService/`. Apple and Sparkle signing keys remain in the Mac’s Keychain.
+`./script/build_and_run.sh` builds and opens **Syntax Development**, with its own fictional libraries, preferences and credentials. Coding is simulated by default; installed Syntax can remain open. See [Development](Documentation/Development.md) for real-coding opt-in and reset behavior.
 
-Use an explicit synthetic library for QA; no participant data is needed for development tests.
+Use the [repeatable release workflow](Documentation/Release%20workflow.md) for signed production distribution. Development packaging and signed production distribution are separate workflows. Packaging also requires the restored runtime and SwiftPM-resolved Sparkle resources. Keep provisioning profiles and private signing/deployment configuration local; example configurations are included under `Signing/` and `UpdateService/`. Apple and Sparkle signing keys remain in the Mac’s Keychain.
+
+No participant data is needed for development tests. `--verification-library` selects a separate QA workspace for the exact production candidate, with isolated preferences and simulated coding.
 
 | Location | Contents |
 |---|---|

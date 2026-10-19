@@ -2,7 +2,7 @@
 from pathlib import Path
 import asyncio,json,os,signal,subprocess,time
 from common import now,uid,digest,canonical,atomic,require
-from account import executable,environment,account
+from account import isolation_args, executable,environment,account
 import sync_identity
 from planning import task_data
 from validation import validate
@@ -112,7 +112,7 @@ class Runner:
                 result=await self.transport(text,task,smoke_key);raw=result.get('raw');usage=result.get('usage',{});session=result['session_id'];exit_status=result.get('exit_status',0);atomic(directory/'Events.jsonl',canonical(result)+'\n');atomic(directory/'Diagnostics.txt',result.get('diagnostics',''))
             else:
                 cli=plan['cli']['path'];require(digest(Path(cli).read_bytes())==plan['cli']['sha256'],'Codex executable changed. Start a new run condition.')
-                args=argv(cli,cwd,directory,schema_path,plan['model'],plan['reasoning']);env=environment();(directory/'tmp').mkdir();env['TMPDIR']=str(directory/'tmp')
+                args=argv(cli,cwd,directory,schema_path,plan['model'],plan['reasoning']);args[1:1]=isolation_args();env=environment();(directory/'tmp').mkdir();env['TMPDIR']=str(directory/'tmp')
                 atomic(directory/'Execution.json',canonical({'argv':args,'working_directory':str(cwd),'stdin_sha256':digest(text),'requested_model':plan['model'],'reasoning':plan['reasoning'],'environment_keys':sorted(env),'cache':'automatic; no explicit key/retention control','required_security_rules':'retained'}))
                 proc=await asyncio.create_subprocess_exec(*args,stdin=asyncio.subprocess.PIPE,stdout=asyncio.subprocess.PIPE,stderr=asyncio.subprocess.PIPE,env=env,start_new_session=True,limit=8*1024*1024)
                 self.processes[aid]=proc

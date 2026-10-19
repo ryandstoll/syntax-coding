@@ -1,0 +1,38 @@
+[
+  {
+    "id": "appearance",
+    "check": "Readable Light/Dark appearance, selection, focus and controls."
+  },
+  {
+    "id": "library",
+    "check": "Library selection, sidebar, settings and separate development/QA state."
+  },
+  {
+    "id": "transcripts",
+    "check": "Import fictional transcripts, confirm research details and inspect preparation."
+  },
+  {
+    "id": "coding",
+    "check": "Multiple transcripts/dimensions; queue progress, pause/drain/resume and failures using simulation."
+  },
+  {
+    "id": "results",
+    "check": "Assessments, assignments, evidence, descriptives and linked exports."
+  },
+  {
+    "id": "authoring",
+    "check": "Dimensions, versions, drafts, reusable configurations and experiment conditions."
+  },
+  {
+    "id": "storage",
+    "check": "Disposable-library backups/restore; production cloud disabled in candidate QA."
+  },
+  {
+    "id": "updates",
+    "check": "QA cannot activate/check/install production updates; installation protection remains intact."
+  },
+  {
+    "id": "change-specific",
+    "check": "Exercise changed behavior; record observations/screenshots and limitations."
+  }
+]

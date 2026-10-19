@@ -3,8 +3,8 @@ import EighthClimeDesign
 
 struct SettingsView:View {
     @EnvironmentObject var store:AppStore
-    @AppStorage("settingsTab") private var tab="general"
-    @AppStorage("appearance") private var appearance="System"
+    @AppStorage("settingsTab",store:AppEnvironment.current.defaults) private var tab="general"
+    @AppStorage("appearance",store:AppEnvironment.current.defaults) private var appearance="System"
     private var versionLabel:String {
         let version=Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? ""
         let build=Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? ""

@@ -6,11 +6,11 @@ import EighthClimeDesign
     @NSApplicationDelegateAdaptor(AppDelegate.self) var delegate
     @StateObject private var store=AppStore()
     @StateObject private var updates=AppUpdateController()
-    @AppStorage("appearance") private var appearance="System"
+    @AppStorage("appearance",store:AppEnvironment.current.defaults) private var appearance="System"
     private var colorScheme:ColorScheme? { appearance=="Light" ? .light:appearance=="Dark" ? .dark:nil }
     init() { EighthClimeFonts.register() }
     var body:some Scene {
-        WindowGroup("Syntax",id:"workspace") {
+        WindowGroup(AppEnvironment.current.label,id:"workspace") {
             ContentView().environmentObject(store).environmentObject(updates).modifier(EighthClimeInterface()).preferredColorScheme(colorScheme).frame(minWidth:1040,minHeight:650).onAppear { AppDelegate.store=store;AppDelegate.updates=updates;updates.attach(store);store.receiveImports(AppDelegate.pendingImportPaths);AppDelegate.pendingImportPaths=[];if let metadata=AppDelegate.pendingShare { AppDelegate.pendingShare=nil;store.cloud.accept(metadata) } }.task { await store.start() }.onOpenURL { url in if url.isFileURL { store.receiveImports([url.path]) } }
         }.defaultSize(width:1400,height:900)
         .commands {
@@ -35,6 +35,7 @@ import EighthClimeDesign
     static var pendingImportPaths:[String]=[]
     static var pendingShare:CKShare.Metadata?
     func application(_ application:NSApplication,userDidAcceptCloudKitShareWith metadata:CKShare.Metadata) {
+        guard AppEnvironment.current.isProduction else { return }
         if let store=Self.store { store.cloud.accept(metadata) } else { Self.pendingShare=metadata }
     }
     func application(_ application:NSApplication,open urls:[URL]) {
@@ -65,7 +66,7 @@ private struct UpdateMenuCommand:View {
     var body:some View {
         Button("Check for Updates…") {
             if updates.connected { updates.checkForUpdates() }
-            else { UserDefaults.standard.set("general",forKey:"settingsTab");openSettings() }
+            else { AppEnvironment.current.defaults.set("general",forKey:"settingsTab");openSettings() }
         }.disabled(updates.working)
     }
 }

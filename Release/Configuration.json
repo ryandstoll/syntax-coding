@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "apple_profile": "Syntax Notarization",
+  "signing_config": "Signing/Cloud Production.private.json",
+  "identity_config": "Signing/Distribution.json",
+  "r2_account_id": "34e19b33e79ab1cf2d27413482dccc89",
+  "r2_bucket": "ecl-syntax-updates",
+  "r2_keychain_service": "Syntax R2 Release Uploader",
+  "delivery_keychain_service": "io.pathways.syntax.updates",
+  "delivery_keychain_account": "installation"
+}

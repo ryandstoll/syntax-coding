@@ -15,6 +15,8 @@ import Foundation
     init(library:URL) { self.library=library }
     func start() throws {
         guard process == nil else { return }
+        let environment=AppEnvironment.current
+        try environment.requireSafePath(library)
         guard let resources=Bundle.main.resourceURL else { throw CocoaError(.fileNoSuchFile) }
         let runtime=resources.appendingPathComponent("Runtime")
         let task=Process();task.executableURL=runtime.appendingPathComponent("bin/python3.12")
@@ -22,7 +24,24 @@ import Foundation
         if blankLibrary { task.arguments?.append("--blank-library") }
         var env=ProcessInfo.processInfo.environment
         env["PYTHONHOME"]=runtime.path;env["PYTHONNOUSERSITE"]="1";env["PYTHONDONTWRITEBYTECODE"]="1";env.removeValue(forKey:"PYTHONPATH")
-        let defaults=UserDefaults.standard
+        if !environment.isProduction {
+            let marker=environment.root.appendingPathComponent("Development Root.json")
+            if !FileManager.default.fileExists(atPath:marker.path) {
+                try FileManager.default.createDirectory(at:environment.root,withIntermediateDirectories:true)
+                try JSONSerialization.data(withJSONObject:["format":1,"purpose":"syntax-development-root"],options:.sortedKeys).write(to:marker,options:.atomic)
+            }
+            env["SYNTAX_WORKSPACE_ROOT"]=environment.root.path
+            env["SYNTAX_APP_ENVIRONMENT"]=environment.kind.rawValue
+            env["SYNTAX_PROTECTED_LIBRARIES"]=String(data:try JSONEncoder().encode(AppEnvironment.productionLibraries.map(\.path)),encoding:.utf8)
+            env["SYNTAX_SIMULATED_CODING"]=environment.simulated ? "1":"0"
+            let codex=environment.root.appendingPathComponent("Codex")
+            guard AppEnvironment.canonical(codex).hasPrefix(AppEnvironment.canonical(environment.root)+"/") else { throw AppEnvironment.failure("Development credentials cannot use an external linked folder.") }
+            try FileManager.default.createDirectory(at:codex,withIntermediateDirectories:true,attributes:[.posixPermissions:0o700])
+            env["CODEX_HOME"]=codex.path
+        } else {
+            for key in ["SYNTAX_WORKSPACE_ROOT","SYNTAX_APP_ENVIRONMENT","SYNTAX_SIMULATED_CODING","SYNTAX_PROTECTED_LIBRARIES"] { env.removeValue(forKey:key) }
+        }
+        let defaults=environment.defaults
         let device=defaults.string(forKey:"syntax.deviceIdentity.v1") ?? UUID().uuidString.lowercased()
         defaults.set(device,forKey:"syntax.deviceIdentity.v1")
         env["SYNTAX_DEVICE_ID"]=deviceOverride ?? device;env["SYNTAX_DEVICE_NAME"]=Host.current().localizedName ?? "Mac"

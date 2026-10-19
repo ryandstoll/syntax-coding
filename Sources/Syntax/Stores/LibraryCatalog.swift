@@ -15,8 +15,8 @@ struct LibraryEntry: Codable, Identifiable {
 @MainActor final class LibraryCatalog {
     private let defaults: UserDefaults
     private let isolated: Bool
-    init(arguments: [String] = ProcessInfo.processInfo.arguments, defaults: UserDefaults = .standard) {
-        isolated = arguments.contains("--library")
+    init(arguments: [String] = ProcessInfo.processInfo.arguments, defaults: UserDefaults = AppEnvironment.current.defaults) {
+        isolated = arguments.contains("--library") || arguments.contains("--verification-library")
         self.defaults = defaults
     }
     var entries: [LibraryEntry] {
@@ -39,7 +39,6 @@ struct LibraryEntry: Codable, Identifiable {
         defaults.set(path, forKey: "syntax.selectedLibrary.v1")
     }
     static var defaultLibrary: URL {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Syntax/Libraries/Research.syntaxlibrary")
+        AppEnvironment.current.defaultLibrary
     }
 }
