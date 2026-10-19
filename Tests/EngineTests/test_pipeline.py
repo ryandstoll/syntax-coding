@@ -13,7 +13,7 @@ class Fixture:
         self.project=research.save_record(self.repo,'projects',{'name':'Synthetic research','project_code':'SYN'})['id']
         self.person=research.save_record(self.repo,'people',{'display_name':'Synthetic participant'})['id']
         self.guide=research.save_record(self.repo,'people',{'display_name':'Synthetic guide','role':'guide'})['id']
-        prompt='Master prompt version: EX-1-P1\nDimension ID: EX\nCodebook version: EX-1\nContext policy: preceding=1; following=0\n\nSynthetic test codebook.\ncode must be one of:\n- EXAMPLE\n\nSort assignments by:\n1. Their earliest supporting sentence.\n2. The code order listed above.\n3. Their remaining supporting sentence IDs in source order.\n'
+        prompt='Master prompt version: EX-1-P1\nDimension ID: EX\nCodebook version: EX-1\nContext policy: preceding=1; following=0\nCoding contract: syntax-assessment-v2\n\nSynthetic test codebook.\ncode must be one of:\n- EXAMPLE\n\nSort assignments by:\n1. Their earliest supporting sentence.\n2. The code order listed above.\n3. Their remaining supporting sentence IDs in source order.\n'
         self.book=codebooks.save(self.repo,{'dimension_key':'EX','name':'Example dimension','codebook_version':'EX-1','prompt_version':'EX-1-P1','master_prompt':prompt,'codes':[{'key':'EXAMPLE','label':'Example','definition':'Synthetic transport fixture; no scientific coding.'}],'ordering':'source-code-remainder'})
         research.permit(self.repo,self.project,self.book['codebook_version_id'])
         self.source=self.root/'Transcript.verbatim';self.source.mkdir()
@@ -71,7 +71,7 @@ class PipelineTests(unittest.TestCase):
         f=self.fixture;f.run();task=self.repo.one('SELECT * FROM tasks ORDER BY input_order');d=planning.task_data(self.repo,task['id']);obj=f.response(task)
         fn=lambda text:validate(text,d['expected'],d['sentences'],['EXAMPLE'])
         fn(canonical(obj))
-        for invalid in ['```json\n'+canonical(obj)+'\n```',canonical(obj)+canonical(obj),canonical(obj).replace('"transcript_id":','"transcript_id":"duplicate","transcript_id":',1),canonical(obj|{'extra':True}),canonical(obj|{'assignments':[{'code':'EXAMPLE','source_sentence_ids':['S003','S001']}]}),canonical(obj|{'assignments':[obj['assignments'][0],obj['assignments'][0]]})]:
+        for invalid in ['```json\n'+canonical(obj)+'\n```',canonical(obj)+canonical(obj),canonical(obj).replace('"dimension_id":','"dimension_id":"duplicate","dimension_id":',1),canonical(obj|{'extra':True}),canonical(obj|{'assignments':[{'code':'EXAMPLE','source_sentence_ids':['S003','S001']}]}),canonical(obj|{'assignments':[obj['assignments'][0],obj['assignments'][0]]})]:
             with self.assertRaises(ValueError):fn(invalid)
     def test_database_writer_lock(self):
         with self.assertRaises(ValueError):Repository(self.repo.root)

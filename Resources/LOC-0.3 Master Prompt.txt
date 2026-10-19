@@ -1,6 +1,7 @@
 LOCUS OF CONTROL CODING MASTER PROMPT
 
-Master prompt version: LOC-0.3-P1
+Master prompt version: LOC-0.3-P2
+Coding contract: syntax-assessment-v2
 Dimension ID: LOC
 Codebook version: LOC-0.3
 
@@ -18,8 +19,7 @@ Return only the specified JSON assessment.
 INPUT AND CONTEXT RULES
 
 The input contains:
-- Transcript ID.
-- Focal block ID.
+- Generic speaker roles and labels scoped to this request.
 - The immediately preceding response block, or NONE.
 - The complete focal participant response with supplied sentence IDs.
 
@@ -403,16 +403,14 @@ Expressed uncertainty about influence may support CONTROL_UNCERTAIN. It is not, 
 
 OUTPUT SPECIFICATION
 
-Return exactly one JSON object with exactly these six top-level fields:
+Return exactly one JSON object with exactly these four top-level fields:
 
-- transcript_id
-- focal_block_id
 - dimension_id
 - codebook_version
 - outcome
 - assignments
 
-Use the transcript ID and focal block ID supplied in the input.
+Syntax associates this response with its originating task. Do not return transcript, block, speaker, participant, or request identifiers.
 
 dimension_id must be "LOC".
 codebook_version must be "LOC-0.3".
@@ -463,8 +461,6 @@ Do not include:
 Illustrative structure only:
 
 {
-  "transcript_id": "T001",
-  "focal_block_id": "B003",
   "dimension_id": "LOC",
   "codebook_version": "LOC-0.3",
   "outcome": "Codes Assigned",
@@ -476,7 +472,7 @@ Illustrative structure only:
   ]
 }
 
-Use the actual input identifiers, supporting sentence IDs, and applicable codes. Do not copy the illustrative values.
+Use the declared dimension and codebook version, supplied supporting sentence IDs, and applicable codes. Do not copy the illustrative values.
 
 
 FINAL CHECK
@@ -491,6 +487,6 @@ Before returning the JSON:
 - Confirm separate supporting passages have not been collapsed into a single block-level code.
 - Confirm identical code–sentence-ID-set pairs are not duplicated.
 - Confirm the outcome agrees with the assignments.
-- Confirm the identifiers and JSON fields are correct.
+- Confirm the dimension, codebook version, sentence references, and JSON fields are correct.
 
 The prepared input follows.

@@ -68,7 +68,7 @@ def seed(repo):
     research.save_record(repo,'organizations',{'name':'Fictional Research Cooperative'})
     prompts=[]
     for dim,name in [('EX','Example choices'),('REF','Example reflection')]:
-        prompt=f'Master prompt version: {dim}-1-P1\nDimension ID: {dim}\nCodebook version: {dim}-1\nContext policy: preceding=1; following=0\n\nFictional development codebook; not a research instrument.\ncode must be one of:\n- EXAMPLE\n\nSort assignments by:\n1. Their earliest supporting sentence.\n2. The code order listed above.\n3. Their remaining supporting sentence IDs in source order.\n'
+        prompt=f'Master prompt version: {dim}-1-P1\nDimension ID: {dim}\nCodebook version: {dim}-1\nContext policy: preceding=1; following=0\nCoding contract: syntax-assessment-v2\n\nFictional development codebook; not a research instrument.\ncode must be one of:\n- EXAMPLE\n\nSort assignments by:\n1. Their earliest supporting sentence.\n2. The code order listed above.\n3. Their remaining supporting sentence IDs in source order.\n'
         book=codebooks.save(repo,{'dimension_key':dim,'name':name,'codebook_version':dim+'-1','prompt_version':dim+'-1-P1','master_prompt':prompt,'codes':[{'key':'EXAMPLE','label':'Example','definition':'Fictional development fixture.'}],'ordering':'source-code-remainder'})
         research.permit(repo,project,book['codebook_version_id']);prompts.append(book['prompt_version_id'])
     preparations=[]

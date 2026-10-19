@@ -85,6 +85,12 @@ struct StudioView: View {
             if !deleted,let draft=store.snapshot.records("codebook_drafts").first(where:{$0.string("dimension_id")==dimension.id}) {
                 HStack { Text("An unpublished draft is available.").foregroundStyle(EighthClimeTheme.secondary);Button("Resume draft…") { resume(draft) };Spacer() }.padding(.horizontal,24)
             }
+            if version.string("coding_contract") != "syntax-assessment-v2" {
+                HStack {
+                    Text("Previous request format · Create a new prompt version before starting new model coding.").foregroundStyle(EighthClimeTheme.secondary)
+                    if !deleted,dimension.string("dimension_key")=="LOC" { Button("Review updated LOC prompt…") { reviewBundledPrompt() } }
+                }.padding(.horizontal,24)
+            }
             Picker("Version", selection: $versionID) {
                 ForEach(dimension.records("versions")) { v in Text(v.string("version") + " · " + v.string("prompt_version")).tag(v.id) }
             }.frame(maxWidth: 420, alignment: .leading).padding(.horizontal, 24)
@@ -174,6 +180,12 @@ struct StudioView: View {
         store.perform {
             _ = try await store.call("codebook_restore", ["id": id]); await store.refresh()
             showDeleted = false; selection = id; load(id)
+        }
+    }
+    private func reviewBundledPrompt() {
+        store.perform {
+            let value=try await store.call("codebook_bundled",["id":dimension.id])
+            store.sheet=AppSheet(kind:.codebook(value))
         }
     }
     private func importPrompt() {
@@ -266,7 +278,7 @@ struct CodebookEditor:View {
     func generate() {
         let definitions=codes.map { "Code: "+$0.key+"\nLabel: "+$0.label+"\n"+$0.definition }.joined(separator:"\n\n")
         let allowed=codes.map{"- "+$0.key}.joined(separator:"\n")
-        generatedPrompt="Master prompt version: \(promptVersion)\nDimension ID: \(key)\nCodebook version: \(version)\nContext policy: preceding=\(before); following=\(after)\n\nEvaluate the complete focal participant response using this codebook. Context clarifies the focal response; assign codes only to evidence in the supplied focal sentences. Each request is independent.\n\nCODEBOOK\n\n\(definitions)\n\nOUTPUT\nReturn exactly one JSON object with exactly transcript_id, focal_block_id, dimension_id, codebook_version, outcome, assignments. Use the supplied identifiers and the declared dimension/codebook version. Outcome is Codes Assigned, No Applicable Code, or Insufficient Evidence. Assignments is an array; each entry contains exactly code and source_sentence_ids.\n\ncode must be one of:\n\(allowed)\n\nUse nonempty unique focal sentence IDs in source order for each assignment. Repeated codes may refer to distinct evidence sets; do not duplicate identical code-evidence sets. Codes Assigned requires at least one assignment. Other outcomes require an empty array.\n\nSort assignments by:\n1. Their earliest supporting sentence.\n2. The code order listed above.\n3. Their remaining supporting sentence IDs in source order.\n\nReturn no Markdown, rationale, quotations, or extra fields.\n"
+        generatedPrompt="Master prompt version: \(promptVersion)\nDimension ID: \(key)\nCodebook version: \(version)\nContext policy: preceding=\(before); following=\(after)\nCoding contract: syntax-assessment-v2\n\nEvaluate the complete focal participant response using this codebook. Context clarifies the focal response; assign codes only to evidence in the supplied focal sentences. Each request is independent.\n\nCODEBOOK\n\n\(definitions)\n\nOUTPUT\nReturn exactly one JSON object with exactly dimension_id, codebook_version, outcome, assignments. Use the declared dimension/codebook version. Syntax associates the response with its originating task; return no research or request identifiers. Outcome is Codes Assigned, No Applicable Code, or Insufficient Evidence. Assignments is an array; each entry contains exactly code and source_sentence_ids.\n\ncode must be one of:\n\(allowed)\n\nUse nonempty unique focal sentence IDs in source order for each assignment. Repeated codes may refer to distinct evidence sets; do not duplicate identical code-evidence sets. Codes Assigned requires at least one assignment. Other outcomes require an empty array.\n\nSort assignments by:\n1. Their earliest supporting sentence.\n2. The code order listed above.\n3. Their remaining supporting sentence IDs in source order.\n\nReturn no Markdown, rationale, quotations, or extra fields.\n"
         showPromptReview=true
     }
     private var hasContent:Bool { !key.isEmpty || !name.isEmpty || !master.isEmpty || !codes.isEmpty }

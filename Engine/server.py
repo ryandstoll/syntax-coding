@@ -72,7 +72,7 @@ class Application:
         FROM transcripts t JOIN sessions s ON s.id=t.session_id JOIN transcript_revisions tr ON tr.id=t.current_revision_id LEFT JOIN preparations p ON p.transcript_revision_id=tr.id WHERE t.archived_at IS NULL ORDER BY s.occurred_on,t.title'''),
         'dimensions':r.rows('''SELECT d.*,(SELECT count(*) FROM codebook_versions cb JOIN prompt_versions pv ON pv.codebook_version_id=cb.id WHERE cb.dimension_id=d.id) version_count FROM dimensions d WHERE d.archived_at IS NULL ORDER BY d.name'''),
         'deleted_dimensions':r.rows('''SELECT d.*,(SELECT count(*) FROM codebook_versions cb JOIN prompt_versions pv ON pv.codebook_version_id=cb.id WHERE cb.dimension_id=d.id) version_count FROM dimensions d WHERE d.archived_at IS NOT NULL ORDER BY d.name'''),
-        'prompts':r.rows('''SELECT pv.id,pv.version prompt_version,pv.compatible_method_json,cb.id codebook_version_id,cb.version codebook_version,d.id dimension_id,d.dimension_key,d.name dimension_name FROM prompt_versions pv JOIN codebook_versions cb ON cb.id=pv.codebook_version_id JOIN dimensions d ON d.id=cb.dimension_id WHERE d.archived_at IS NULL ORDER BY d.name,cb.created_at DESC,pv.created_at DESC'''),
+        'prompts':codebooks.published_prompts(r),
         'configuration_presets':configurations.listing(r,True),'codebook_drafts':r.rows('SELECT * FROM codebook_drafts ORDER BY updated_at DESC'),'project_codebooks':r.rows('SELECT * FROM project_codebooks'),
         'runs':[sync_identity.describe(r,x) for x in r.rows('''SELECT r.*,p.name project_name,(SELECT count(*) FROM tasks t JOIN run_targets rt ON rt.id=t.run_target_id WHERE rt.run_id=r.id) task_count,
         (SELECT count(*) FROM tasks t JOIN run_targets rt ON rt.id=t.run_target_id WHERE rt.run_id=r.id AND t.status='Valid') valid_count,
@@ -145,6 +145,9 @@ class Application:
         elif method=='inspect_import':return importing.preview(r,p['path'])
         elif method=='import_transcript':result=importing.import_transcript(r,p)
         elif method=='codebook_inspect':return codebooks.inspect_prompt(Path(p['path']).read_bytes().decode('utf-8'))
+        elif method=='codebook_bundled':
+            dim=r.one('SELECT * FROM dimensions WHERE id=?',(p['id'],));require(dim and dim['dimension_key']=='LOC','Select Locus of Control.')
+            value=codebooks.inspect_prompt((self.resources/'LOC-0.3 Master Prompt.txt').read_text());return value|{'dimension_id':dim['id'],'name':dim['name'],'editor_mode':'version'}
         elif method=='codebook_save':result=codebooks.save(r,p)
         elif method=='codebook_delete':result=codebooks.set_deleted(r,p['id'],True)
         elif method=='codebook_restore':result=codebooks.set_deleted(r,p['id'],False)

@@ -50,11 +50,14 @@ struct RunSetup:View {
                         Text("Choose one version per dimension. Selected versions will be enabled for this project when the run is queued.").foregroundStyle(.secondary)
                         ForEach(store.snapshot.records("prompts")) { prompt in Toggle(isOn:Binding(get:{prompts.contains(prompt.id)},set:{value in
                             if value { let dim=prompt.string("dimension_id");for other in store.snapshot.records("prompts").filter({$0.string("dimension_id")==dim}) { prompts.remove(other.id) };prompts.insert(prompt.id) } else { prompts.remove(prompt.id) }
-                        })) { VStack(alignment:.leading,spacing:5) { Text(prompt.string("dimension_name")).font(EighthClimeType.label());Text(prompt.string("codebook_version")+" · "+prompt.string("prompt_version")).foregroundStyle(.secondary) } }.toggleStyle(.checkbox).padding(.vertical,7) }
+                        })) { VStack(alignment:.leading,spacing:5) { Text(prompt.string("dimension_name")).font(EighthClimeType.label());Text(prompt.string("codebook_version")+" · "+prompt.string("prompt_version")).foregroundStyle(.secondary);if prompt.string("coding_contract") != "syntax-assessment-v2" { Text("Previous request format · Update in Codebook Studio before model coding").font(EighthClimeType.caption).foregroundStyle(.secondary) } } }.toggleStyle(.checkbox).padding(.vertical,7) }
                     default:
                         Field(title:"Run name",text:$name)
                         Toggle("Manual coding (no model requests)",isOn:$manual).toggleStyle(.checkbox)
                         if !manual {
+                            if store.snapshot.records("prompts").contains(where:{prompts.contains($0.id) && $0.string("coding_contract") != "syntax-assessment-v2"}) {
+                                Text("A selected prompt uses the previous request format. Create or select an updated prompt in Codebook Studio before queuing model coding.").foregroundStyle(EighthClimeTheme.danger)
+                            }
                             SavedConfigurationPicker(draft:$execution)
                             ExecutionConfigurationFields(draft:$execution)
                             Button("Save as reusable configuration…") { execution.prompts=prompts;savingConfiguration=true }

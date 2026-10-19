@@ -45,6 +45,7 @@ import Foundation
         let device=defaults.string(forKey:"syntax.deviceIdentity.v1") ?? UUID().uuidString.lowercased()
         defaults.set(device,forKey:"syntax.deviceIdentity.v1")
         env["SYNTAX_DEVICE_ID"]=deviceOverride ?? device;env["SYNTAX_DEVICE_NAME"]=Host.current().localizedName ?? "Mac"
+        env["SYNTAX_CODER_CONTEXT_ROOT"]=environment.root.appendingPathComponent("Coding Context").path
         task.environment=env
         generation=UUID();let invocation=generation
         let stdin=Pipe(),stdout=Pipe();task.standardInput=stdin;task.standardOutput=stdout

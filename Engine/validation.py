@@ -1,10 +1,11 @@
 """Ordinary structural validator; never edits, repairs or interprets model output."""
 from common import strict_json,require
 from codebooks import OUTCOMES
-FIELDS={'transcript_id','focal_block_id','dimension_id','codebook_version','outcome','assignments'}
+from coding_contract import expected_fields
 def validate(text,expected,sentences,codes,ordering='source-code-remainder'):
     obj=strict_json(text)
-    require(isinstance(obj,dict) and set(obj)==FIELDS,'Assessment must have exactly the six required fields.')
+    fields=expected_fields(expected)
+    require(isinstance(obj,dict) and set(obj)==fields,'Assessment must have exactly the '+str(len(fields))+' required fields for its frozen contract.')
     for key,value in expected.items():require(obj.get(key)==value,'Incorrect '+key)
     require(obj['outcome'] in OUTCOMES,'Unknown outcome.')
     require(isinstance(obj['assignments'],list),'Assignments must be an array.')

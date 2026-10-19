@@ -1,9 +1,14 @@
 """Immutable dimension/codebook/prompt versions, with exact prompt preservation."""
 import json,re
 from common import now,uid,digest,canonical,require
+from coding_contract import LEGACY,CURRENT,prompt_contract,schema_contract
 OUTCOMES=['Codes Assigned','No Applicable Code','Insufficient Evidence']
-def output_schema(dimension,version,codes):
-    return {'type':'object','additionalProperties':False,'required':['transcript_id','focal_block_id','dimension_id','codebook_version','outcome','assignments'],'properties':{'transcript_id':{'type':'string'},'focal_block_id':{'type':'string'},'dimension_id':{'type':'string','enum':[dimension]},'codebook_version':{'type':'string','enum':[version]},'outcome':{'type':'string','enum':OUTCOMES},'assignments':{'type':'array','items':{'type':'object','additionalProperties':False,'required':['code','source_sentence_ids'],'properties':{'code':{'type':'string','enum':codes},'source_sentence_ids':{'type':'array','minItems':1,'items':{'type':'string'}}}}}}}
+def output_schema(dimension,version,codes,contract=LEGACY):
+    schema={'type':'object','additionalProperties':False,'required':['transcript_id','focal_block_id','dimension_id','codebook_version','outcome','assignments'],'properties':{'transcript_id':{'type':'string'},'focal_block_id':{'type':'string'},'dimension_id':{'type':'string','enum':[dimension]},'codebook_version':{'type':'string','enum':[version]},'outcome':{'type':'string','enum':OUTCOMES},'assignments':{'type':'array','items':{'type':'object','additionalProperties':False,'required':['code','source_sentence_ids'],'properties':{'code':{'type':'string','enum':codes},'source_sentence_ids':{'type':'array','minItems':1,'items':{'type':'string'}}}}}}}
+    if contract==CURRENT:
+        for key in ['transcript_id','focal_block_id']:
+            schema['required'].remove(key);schema['properties'].pop(key)
+    return schema
 def inspect_prompt(text):
     def field(name):
         m=re.search(r'^'+re.escape(name)+r':\s*([^\r\n]+)',text,re.M);return m.group(1) if m else ''
@@ -53,16 +58,16 @@ def save(repo,request):
             codebook={'id':uid()};repo.insert('codebook_versions',id=codebook['id'],dimension_id=dim['id'],version=version,document_asset_id=repo.asset(code_document),content_sha256=digest(code_document),created_at=stamp)
             for i,c in enumerate(codes,1):repo.insert('codes',id=uid(),codebook_version_id=codebook['id'],code_key=c['key'],sequence=i,label=c.get('label') or c['key'],definition=c['definition'],inclusion_rules=c.get('inclusion_rules'),exclusion_rules=c.get('exclusion_rules'),examples=c.get('examples'))
         existing=repo.one('SELECT * FROM prompt_versions WHERE codebook_version_id=? AND version=?',(codebook['id'],pv))
-        schema=canonical(output_schema(key,version,keys))
+        schema=canonical(output_schema(key,version,keys,prompt_contract(master)))
         if existing:require(existing['prompt_sha256']==digest(master) and existing['schema_json']==schema and json.loads(existing['compatible_method_json'])==method and json.loads(existing['assignment_order_json'])=={'rule':ordering},'A saved prompt version is immutable. Use a new prompt version.');prompt_id=existing['id']
         else:
             prompt_id=uid();repo.insert('prompt_versions',id=prompt_id,codebook_version_id=codebook['id'],version=pv,master_prompt_asset_id=repo.asset(master),prompt_sha256=digest(master),schema_json=schema,schema_sha256=digest(schema),assignment_order_json=canonical({'rule':ordering}),compatible_method_json=canonical(method),created_at=stamp)
     return {'dimension_id':dim['id'],'codebook_version_id':codebook['id'],'prompt_version_id':prompt_id}
 def detail(repo,dimension_id):
     d=repo.one('SELECT * FROM dimensions WHERE id=?',(dimension_id,));require(d,'Unknown dimension.')
-    versions=repo.rows('SELECT cb.*,pv.id prompt_id,pv.version prompt_version,pv.master_prompt_asset_id,pv.compatible_method_json,pv.assignment_order_json FROM codebook_versions cb JOIN prompt_versions pv ON pv.codebook_version_id=cb.id WHERE cb.dimension_id=? ORDER BY cb.created_at DESC,pv.created_at DESC',(dimension_id,))
+    versions=repo.rows('SELECT cb.*,pv.id prompt_id,pv.version prompt_version,pv.master_prompt_asset_id,pv.compatible_method_json,pv.assignment_order_json,pv.schema_json FROM codebook_versions cb JOIN prompt_versions pv ON pv.codebook_version_id=cb.id WHERE cb.dimension_id=? ORDER BY cb.created_at DESC,pv.created_at DESC',(dimension_id,))
     for v in versions:
-        v['codebook_version_id']=v['id'];v['id']=v['prompt_id'];v['master_prompt']=repo.read_asset(v.pop('master_prompt_asset_id')).decode('utf-8');v['codes']=repo.rows('SELECT * FROM codes WHERE codebook_version_id=? ORDER BY sequence',(v['codebook_version_id'],))
+        v['coding_contract']=schema_contract(v['schema_json']);v['codebook_version_id']=v['id'];v['id']=v['prompt_id'];v['master_prompt']=repo.read_asset(v.pop('master_prompt_asset_id')).decode('utf-8');v['codes']=repo.rows('SELECT * FROM codes WHERE codebook_version_id=? ORDER BY sequence',(v['codebook_version_id'],))
     return d|{'versions':versions}
 
 def set_deleted(repo,dimension_id,deleted):
@@ -70,3 +75,8 @@ def set_deleted(repo,dimension_id,deleted):
     with repo.transaction():
         repo.db.execute('UPDATE dimensions SET archived_at=? WHERE id=?',(now() if deleted else None,dimension_id))
     return {'dimension_id':dimension_id,'deleted':deleted}
+
+
+def published_prompts(repo):
+    rows=repo.rows('SELECT pv.id,pv.version prompt_version,pv.compatible_method_json,pv.schema_json,cb.id codebook_version_id,cb.version codebook_version,d.id dimension_id,d.dimension_key,d.name dimension_name FROM prompt_versions pv JOIN codebook_versions cb ON cb.id=pv.codebook_version_id JOIN dimensions d ON d.id=cb.dimension_id WHERE d.archived_at IS NULL ORDER BY d.name,cb.created_at DESC,pv.created_at DESC')
+    return [row|{'coding_contract':schema_contract(row.pop('schema_json'))} for row in rows]

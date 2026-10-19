@@ -6,6 +6,7 @@ from account import isolation_args, executable,environment,account
 import sync_identity
 from planning import task_data
 from validation import validate
+from coding_contract import LEGACY,CURRENT,schema_contract,working_directory
 from results import accept,select_first
 ROOT=Path(__file__).resolve().parent
 # All keys are checked by the installed CLI; no sandbox/required rule bypass.
@@ -91,11 +92,11 @@ class Runner:
     async def invocation(self,run,task=None,smoke_key=None,schema=None,smoke_text=None):
         r=self.repo;aid=uid();number=(r.one('SELECT count(*) n FROM attempts WHERE task_id=?',(task['id'],))['n']+1) if task else 1
         rel=Path('Runs')/run['id']/('Attempts' if task else 'Smoke Tests')/aid;directory=r.root/rel;directory.mkdir(parents=True)
-        kind='participant' if task else 'smoke';dispatch=now();started=now();clock=time.monotonic();raw=None;err=None;usage={};session=None;exit_status=None;fatal=False
+        kind='participant' if task else 'smoke';dispatch=now();started=now();clock=time.monotonic();raw=None;err=None;usage={};session=None;exit_status=None;fatal=False;contract=None
         r.insert('attempts',id=aid,run_id=run['id'],task_id=task['id'] if task else None,kind=kind,smoke_key=smoke_key,number=number,runtime_relative_path=str(rel),dispatch_at=dispatch,started_at=started,state='running')
         if task:r.db.execute("UPDATE tasks SET status='Running' WHERE id=?",(task['id'],))
         r.event('attempt_started',run['id'],aid,task_id=task['id'] if task else None,attempt_kind=kind,number=number);self.notify()
-        plan=json.loads(run['configuration_snapshot_json']);cwd=r.root/'Coding Work/empty'
+        plan=json.loads(run['configuration_snapshot_json']);cwd=Path(plan.get('working_directory',str(r.root/'Coding Work/empty')))
         try:
             require(not list(cwd.iterdir()),'The shared coder working directory is not empty.')
             if task:
@@ -104,6 +105,7 @@ class Runner:
                 require(saved.read_bytes()==text.encode('utf-8'),'Saved assembled request differs from submitted request.')
                 schema_text=task_data(r,task['id'])['schema_json']
             else:text=smoke_text;schema_text=schema
+            contract=schema_contract(schema_text)
             schema_dir=r.root/'Execution Profiles'/digest(schema_text);schema_dir.mkdir(parents=True,exist_ok=True);schema_path=schema_dir/'Schema.json'
             if schema_path.exists():require(schema_path.read_text()==schema_text,'Frozen output schema changed.')
             else:atomic(schema_path,schema_text)
@@ -157,8 +159,9 @@ class Runner:
                 try:
                     if task:self.accept_final(task['id'],aid,raw)
                     else:
-                        obj=json.loads(raw);require(obj.get('dimension_id')==json.loads(schema_text)['properties']['dimension_id']['enum'][0] and obj.get('codebook_version')==json.loads(schema_text)['properties']['codebook_version']['enum'][0],'Synthetic dimension/version mismatch.');require(obj.get('transcript_id')==smoke_key and obj.get('focal_block_id')=='B_SYNTHETIC' and obj.get('outcome')=='No Applicable Code' and obj.get('assignments')==[],'Synthetic response did not preserve its unique identity.')
-                        require(set(obj)=={'transcript_id','focal_block_id','dimension_id','codebook_version','outcome','assignments'},'Invalid synthetic response shape.')
+                        sc=json.loads(schema_text);expected={'dimension_id':sc['properties']['dimension_id']['enum'][0],'codebook_version':sc['properties']['codebook_version']['enum'][0]}
+                        if schema_contract(sc)==LEGACY:expected={'transcript_id':smoke_key,'focal_block_id':'B_SYNTHETIC'}|expected
+                        obj=validate(raw,expected,[],[]);require(obj['outcome']=='No Applicable Code' and obj['assignments']==[],'Incorrect synthetic assessment.')
                     state='valid'
                 except Exception as e:state='validation_failed';err=str(e)
             else:state='request_failed';err=err or 'No final response was received.'
@@ -178,7 +181,7 @@ class Runner:
             updates={'finished_at':finished,'duration_seconds':duration,'exit_status':exit_status,'state':state,'session_id':session,'raw_response_asset_id':r.asset(raw) if raw is not None else None,'events_asset_id':r.asset(events_path.read_bytes()),'diagnostics_asset_id':r.asset(diag_path.read_bytes()),'input_tokens':usage.get('input_tokens'),'cached_input_tokens':usage.get('cached_input_tokens'),'output_tokens':usage.get('output_tokens'),'reasoning_tokens':usage.get('reasoning_output_tokens',usage.get('reasoning_tokens')),'error_details':err,'error_kind':state if err else None}
             r.db.execute('UPDATE attempts SET '+','.join(k+'=?' for k in updates)+' WHERE id=?',(*updates.values(),aid))
             if task and state!='valid':r.db.execute('UPDATE tasks SET status=?,status_reason=? WHERE id=?',('Validation Failed' if state=='validation_failed' else 'Request Failed' if state=='request_failed' else 'Pending',err,task['id']))
-        record={'attempt_id':aid,'task_id':task['id'] if task else None,'kind':kind,'number':number,'dispatch_at':dispatch,'started_at':started,'finished_at':finished,'duration_seconds':duration,'exit_status':exit_status,'state':state,'session_id':session,'usage':usage,'error':err,'response_received':raw is not None}
+        record={'attempt_id':aid,'task_id':task['id'] if task else None,'kind':kind,'number':number,'coding_contract':contract,'smoke_key':smoke_key,'dispatch_at':dispatch,'started_at':started,'finished_at':finished,'duration_seconds':duration,'exit_status':exit_status,'state':state,'session_id':session,'usage':usage,'error':err,'response_received':raw is not None}
         atomic(directory/'Attempt.json',canonical(record));r.event('attempt_finished',run['id'],aid,record=record);self.progress(run['id']);self.notify()
         return {'state':state,'fatal':fatal,'error':err,'attempt_id':aid}
     def progress(self,run_id):
@@ -212,7 +215,7 @@ class Runner:
             active=0;result=0
             for _,delta in sorted(points,key=lambda x:(x[0],x[1])):active+=delta;result=max(result,active)
             return result
-        manifest={'run_id':run_id,'run_started_at':run['started_at'],'run_finished_at':run['finished_at'],'output_filenames':['Frozen Plan.json','Progress.json','Processing Log.jsonl','Failures.jsonl','Events.jsonl','Run Manifest.json','Engine Snapshot/','Targets/','Attempts/','Smoke Tests/'],'state':run['state'],'condition':json.loads(run['configuration_snapshot_json']),'configured_concurrency':run['concurrency'],'observed_maximum_concurrency':observed(participant),'observed_smoke_concurrency':observed(smokes),'observed_all_attempts_concurrency':maximum,'status_counts':{state:sum(t['status']==state for t in tasks) for state in ['Pending','Running','Valid','Request Failed','Validation Failed']},'participant_wall_seconds':elapsed(participant),'sum_participant_attempt_seconds':sum(a['duration_seconds'] or 0 for a in participant),'smoke_wall_seconds':elapsed(smokes),'participant_usage':usage('participant'),'smoke_usage':usage('smoke'),'cost':None,'cost_note':'ChatGPT subscription processing; no separately metered API cost exposed.','effective_model_snapshot':None,'effective_reasoning':None,'service_tier':None,'cache_controls':'Automatic; explicit cache key/retention unavailable.','completed':not any(t['status'] in ['Pending','Running'] for t in tasks)}
+        manifest={'coding_contracts':list(dict.fromkeys(task_data(r,t['id'])['coding_contract'] for t in tasks)),'run_id':run_id,'run_started_at':run['started_at'],'run_finished_at':run['finished_at'],'output_filenames':['Frozen Plan.json','Progress.json','Processing Log.jsonl','Failures.jsonl','Events.jsonl','Run Manifest.json','Engine Snapshot/','Targets/','Attempts/','Smoke Tests/'],'state':run['state'],'condition':json.loads(run['configuration_snapshot_json']),'configured_concurrency':run['concurrency'],'observed_maximum_concurrency':observed(participant),'observed_smoke_concurrency':observed(smokes),'observed_all_attempts_concurrency':maximum,'status_counts':{state:sum(t['status']==state for t in tasks) for state in ['Pending','Running','Valid','Request Failed','Validation Failed']},'participant_wall_seconds':elapsed(participant),'sum_participant_attempt_seconds':sum(a['duration_seconds'] or 0 for a in participant),'smoke_wall_seconds':elapsed(smokes),'participant_usage':usage('participant'),'smoke_usage':usage('smoke'),'cost':None,'cost_note':'ChatGPT subscription processing; no separately metered API cost exposed.','effective_model_snapshot':None,'effective_reasoning':None,'service_tier':None,'cache_controls':'Automatic; explicit cache key/retention unavailable.','completed':not any(t['status'] in ['Pending','Running'] for t in tasks)}
         consolidation=folder/'Consolidation.json'
         manifest['context_variations']=['Independent session identifiers','Per-attempt runtime, log, state and temporary paths','Authentic CLI/OS/security context not fully exposed by the mechanism']
         manifest['consolidation']=json.loads(consolidation.read_text()) if consolidation.exists() else None
@@ -222,10 +225,40 @@ class Runner:
         atomic(folder/'Run Manifest.json',canonical(manifest))
         import pricing
         pricing.update_progress(r,run_id)
+    def verify_condition(self,run,plan):
+        r=self.repo;folder=r.root/'Runs'/run['id'];changed={}
+        for file,h in plan['engine_hashes'].items():
+            require(Path(file).name==file,'Invalid frozen engine filename.')
+            snapshot=folder/'Engine Snapshot'/file
+            require(snapshot.is_file() and digest(snapshot.read_bytes())==h,'Frozen engine snapshot changed.')
+            current=digest((ROOT/file).read_bytes()) if (ROOT/file).exists() else None
+            if current!=h:changed[file]=current
+        for target in plan['targets']:
+            path=folder/'Targets'/target['id']
+            require(digest((path/'Master Prompt.txt').read_bytes())==target['prompt_hash'],'Frozen master prompt changed.')
+            require(digest((path/'Output Schema.json').read_bytes())==target['schema_hash'],'Frozen output schema changed.')
+        if changed:
+            # Explicit compatibility path for pre-v2 frozen runs. Their original wire schema,
+            # prompt, CLI/security settings and request bytes are still used, not upgraded.
+            require(plan['version']==1 and 'coding_contract' not in plan and all(schema_contract((folder/'Targets'/t['id']/'Output Schema.json').read_text())==LEGACY for t in plan['targets']),
+                'Execution engine changed; preserve this run and start a new condition.')
+            import ast
+            try:
+                tree=ast.parse((folder/'Engine Snapshot/execution.py').read_text())
+                profiles=[ast.literal_eval(node.value) for node in tree.body if isinstance(node,ast.Assign) and any(isinstance(target,ast.Name) and target.id=='OVERRIDES' for target in node.targets)]
+            except (ValueError,SyntaxError):profiles=[]
+            require(profiles==[OVERRIDES] and plan.get('security_profile',OVERRIDES)==OVERRIDES,'The frozen security profile is incompatible. Preserve this run and start a new condition.')
+            hashes={p.name:digest(p.read_bytes()) for p in ROOT.glob('*.py')}
+            if plan.get('compatibility_engine_hashes')!=hashes:
+                r.event('legacy_contract_continuation',run['id'],contract=LEGACY,current_engine_hashes=hashes,original_engine_hashes=plan['engine_hashes'])
+                plan['compatibility_engine_hashes']=hashes
+
     async def work(self,run):
         sync_identity.require_owner(self.repo,run['id'])
-        r=self.repo;plan=json.loads(run['configuration_snapshot_json']);require(plan.get('working_directory',str(r.root/'Coding Work/empty'))==str(r.root/'Coding Work/empty'),'The coding working-directory location changed. Preserve this run and start a new condition.');limit=run['concurrency'];cwd=r.root/'Coding Work/empty';require(not list(cwd.iterdir()),'Coder working directory is not empty.')
-        for file,h in plan['engine_hashes'].items():require(digest((ROOT/file).read_bytes())==h,'Execution engine changed; preserve this run and start a new condition.')
+        r=self.repo;plan=json.loads(run['configuration_snapshot_json']);expected_cwd=working_directory(r) if plan.get('coding_contract')==CURRENT else r.root/'Coding Work/empty'
+        require(plan.get('working_directory',str(expected_cwd))==str(expected_cwd),'The coding working-directory location changed. Preserve this run and start a new condition.')
+        limit=run['concurrency'];cwd=expected_cwd;require(not cwd.is_symlink() and not list(cwd.iterdir()),'Coder working directory is not empty.')
+        self.verify_condition(run,plan)
         if not self.transport:
             cli=executable(r.setting('codex_path'));info=await account(cli);require(info['connected'],'Sign in with ChatGPT in Settings before coding.')
             model=next((m for m in info['models'] if m['id']==plan['model']),None);require(model,'The requested model is unavailable: '+plan['model']);require(plan['reasoning'] in model['reasoning'],'The requested reasoning setting is unavailable.')
@@ -242,7 +275,8 @@ class Runner:
             sc=json.loads(schema);dim=sc['properties']['dimension_id']['enum'][0];cb=sc['properties']['codebook_version']['enum'][0]
             batch=[]
             for i in range(limit):
-                key='SYNTHETIC_'+uid();response={'transcript_id':key,'focal_block_id':'B_SYNTHETIC','dimension_id':dim,'codebook_version':cb,'outcome':'No Applicable Code','assignments':[]}
+                key='SYNTHETIC_'+uid();response={'dimension_id':dim,'codebook_version':cb,'outcome':'No Applicable Code','assignments':[]}
+                if schema_contract(sc)==LEGACY:response={'transcript_id':key,'focal_block_id':'B_SYNTHETIC'}|response
                 batch.append(self.invocation(run,smoke_key=key,schema=schema,smoke_text='Synthetic connection test. No participant content. Return exactly this JSON object, with no other text:\n'+canonical(response)))
             tested=await asyncio.gather(*batch)
             require(all(x['state']=='valid' for x in tested),'Synthetic connection/isolation tests failed. Participant requests have not started.')
@@ -290,5 +324,5 @@ class Runner:
             records=[];index=[]
             rows=r.rows('SELECT a.id,t.id task_id FROM assessments a JOIN tasks t ON t.id=a.task_id WHERE t.run_target_id=? AND a.origin=\'model\' ORDER BY t.input_order',(target['id'],))
             for row in rows:
-                d=detail(r,row['id']);t=d['task'];obj=t['expected']|{'outcome':d['assessment']['outcome'],'assignments':[{'code':a['code_key'],'source_sentence_ids':[s['sentence_label'] for s in a['sentences']]} for a in d['assignments']]};records.append(canonical(obj));index.append(canonical({'line':len(records),'assessment_id':row['id'],'task_id':row['task_id'],'run_target_id':target['id'],'run_id':run_id}))
+                d=detail(r,row['id']);t=d['task'];obj=t['expected']|{'outcome':d['assessment']['outcome'],'assignments':[{'code':a['code_key'],'source_sentence_ids':[s['sentence_label'] for s in a['sentences']]} for a in d['assignments']]};records.append(canonical(obj));index.append(canonical({'line':len(records),'assessment_id':row['id'],'task_id':row['task_id'],'run_target_id':target['id'],'run_id':run_id,'transcript_id':t['source_transcript_id'],'focal_block_id':t['block_label'],'coding_contract':t['coding_contract']}))
             directory=r.root/'Runs'/run_id/'Targets'/target['id'];atomic(directory/'Results.jsonl','\n'.join(records)+('\n' if records else ''));atomic(directory/'Result Index.jsonl','\n'.join(index)+('\n' if index else ''))

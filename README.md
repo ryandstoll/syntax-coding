@@ -139,3 +139,6 @@ Commit application and engine source, synthetic fixtures, design resources, depe
 Local release verification reports and the historical README remain in the ignored local folders. They are not required for a fresh source checkout. Existing one-off release-audit scripts refer to those historical local artifacts; they are separate from the reusable source test suite.
 
 The source repository does not include Apple signing credentials, Sparkle private keys or update-service access credentials.
+
+
+New model runs use the `syntax-assessment-v2` request/response format: research identifiers remain in Syntax, while the model receives focal text, sentence labels, roles and configured context. Source speech is preserved, including names within it. Select a compatible prompt (bundled LOC-0.3-P2, or a new custom prompt version); Codebook Studio identifies older formats. Existing runs retain their frozen v1 contract. Research exports keep their linked identities; wire Results.jsonl and its local Result Index.jsonl are separate. See [Implementation Contract](Documentation/Contract/Implementation%20Contract.md#request-contract-v2-0120).
