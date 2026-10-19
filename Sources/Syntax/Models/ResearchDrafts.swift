@@ -46,12 +46,13 @@ struct RelatedResearchDraft: Identifiable {
     var kind: String
     var name=""
     var reference=""
+    var role="participant"
     var notes=""
     var organizationType=""
     var industry=""
     var location=""
     var fields:[String:Any] {
-        if kind=="people" { return ["display_name":name,"external_reference":reference,"notes":notes] }
+        if kind=="people" { return ["display_name":name,"role":role,"external_reference":reference,"notes":notes] }
         return ["name":name,"external_reference":reference,"notes":notes,"organization_type":organizationType,"industry":industry,"location":location]
     }
     var record:Record { Record(fields.merging(["id":id]) { _,new in new }) }

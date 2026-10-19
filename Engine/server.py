@@ -9,7 +9,7 @@ from execution import Runner
 import development
 from account import account,executable
 
-MUTATIONS={'save_record','save_profile','save_relationship','save_research_field','import_transcript','codebook_save','codebook_delete','codebook_restore','codebook_draft','codebook_draft_discard','codebook_draft_publish','configuration_save','configuration_archive','link_project_person','link_project_organization','permit_codebook','queue_run','queue_experiment','manual_save','select_target','annotation','pricing_refresh','estimate_run'}
+MUTATIONS={'set_person_role','save_record','save_profile','save_relationship','save_research_field','import_transcript','codebook_save','codebook_delete','codebook_restore','codebook_draft','codebook_draft_discard','codebook_draft_publish','configuration_save','configuration_archive','link_project_person','link_project_organization','permit_codebook','queue_run','queue_experiment','manual_save','select_target','annotation','pricing_refresh','estimate_run'}
 
 class Application:
     def __init__(self,library,resources,emit=lambda obj:None,seed_starter=True):
@@ -138,6 +138,7 @@ class Application:
             pricing.bind(r,p['id'],retrospective=True)
             result=pricing.save_estimate(r,p['id']);self.changed();return result or {}
         if method=='save_record':result=research.save_record(r,p['kind'],p['fields'])
+        elif method=='set_person_role':result=research.set_person_role(r,p)
         elif method=='save_profile':result=research.save_profile(r,p)
         elif method=='save_relationship':result=research.save_relationship(r,p)
         elif method=='save_research_field':result=research.save_field(r,p)

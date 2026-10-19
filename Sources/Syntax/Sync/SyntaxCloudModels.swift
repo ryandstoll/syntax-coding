@@ -13,20 +13,20 @@ struct SyntaxCloudConnection: Codable {
 }
 struct SyntaxSyncBlob: Decodable { let id: String; let path: String }
 struct SyntaxSyncPacket: Decodable { let id: String; let path: String; let blobs: [SyntaxSyncBlob] }
-struct SyntaxSyncEnvelope: Decodable { struct File: Decodable { let chunks: [String] }; let files: [File] }
+struct SyntaxSyncEnvelope: Decodable { struct File: Decodable { let chunks: [String]; let bytes:Int? }; let files: [File] }
 struct SyntaxCloudLibrary: Identifiable { let id: String; let name: String; let zone: CKRecordZone.ID; let scope: String }
 struct SyntaxCloudMember: Identifiable { let id: String; let name: String; let permission: String; let status: String }
 
 extension SyntaxCloudTransport {
     func libraryName() async throws -> String {
         try await checkAccount()
-        let r=try await database.record(for: .init(recordName:"workspace",zoneID:zoneID))
+        guard let r=try await existingRecord(.init(recordName:"workspace",zoneID:zoneID)) else { throw SyntaxCloudError("The iCloud library record is missing.") }
         guard r["workspaceID"] as? String == connection.workspace,r["protocolVersion"] as? Int == 1,let name=r["name"] as? String else { throw SyntaxCloudError("This cloud library requires another Syntax version.") }
         return name
     }
     func share() async throws -> CKShare? {
         try await checkAccount()
-        do { return try await database.record(for: .init(recordName:CKRecordNameZoneWideShare,zoneID:zoneID)) as? CKShare }
+        do { return try await existingRecord(.init(recordName:CKRecordNameZoneWideShare,zoneID:zoneID)) as? CKShare }
         catch let error as CKError where error.code == .unknownItem { return nil }
     }
     func renameLibrary(_ name:String) async throws {
@@ -47,7 +47,7 @@ extension SyntaxCloudTransport {
         try await checkAccount()
         let id=CKRecord.ID(recordName:"editing-reservation",zoneID:zoneID)
         let r: CKRecord
-        do { r=try await database.record(for:id) }
+        do { r=try await existingRecord(id) ?? CKRecord(recordType:"SyntaxReservation",recordID:id) }
         catch let error as CKError where error.code == .unknownItem { r=CKRecord(recordType:"SyntaxReservation",recordID:id) }
         let current=r["holderID"] as? String ?? "",expires=r["expiresAt"] as? Date ?? .distantPast
         if action=="release" {
@@ -57,8 +57,6 @@ extension SyntaxCloudTransport {
             guard current==holder || expires<Date() else { throw SyntaxCloudError("Editing is reserved by \(r["editorName"] as? String ?? "another Mac"). You can browse and export while they finish.") }
             r["holderID"]=holder as CKRecordValue;r["editorName"]=name as CKRecordValue;r["expiresAt"]=Date().addingTimeInterval(120) as CKRecordValue
         }
-        let result=try await database.modifyRecords(saving:[r],deleting:[],savePolicy:.ifServerRecordUnchanged,atomically:true)
-        guard let saved=result.saveResults[id] else { throw SyntaxCloudError("Apple did not confirm the editing reservation.") }
-        let record=try saved.get();return (record["holderID"] as? String ?? "",record["expiresAt"] as? Date ?? .distantPast)
+        let record=try await saveRecord(r);return (record["holderID"] as? String ?? "",record["expiresAt"] as? Date ?? .distantPast)
     }
 }

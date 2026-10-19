@@ -27,7 +27,7 @@ class Repository:
             self.db.commit()
             atomic(self.root/'Library.json',canonical({'application':'Syntax','format_version':1,'library_id':self.one('SELECT id FROM library')['id']}))
         version=self.one('SELECT schema_version FROM library')['schema_version']
-        require(version in (1,2,3,4),'This library was created by an incompatible Syntax version.')
+        require(version in (1,2,3,4,5),'This library was created by an incompatible Syntax version.')
         if version==1:
             if not new_library:self.backup(self.root/'Backups'/('Before-research-schema-2-'+now().replace(':','-')))
             # executescript is atomic here; the backup is complete before migration.
@@ -56,7 +56,7 @@ class Repository:
                 self.db.execute(f"CREATE TRIGGER IF NOT EXISTS immutable_{table}_{operation.lower()} BEFORE {operation} ON {table} BEGIN SELECT RAISE(ABORT,'Frozen records are immutable; create a new revision.'); END")
         self.db.execute("CREATE TRIGGER IF NOT EXISTS immutable_task_request BEFORE UPDATE OF run_target_id,block_id,input_order,input_text_asset_id,complete_request_asset_id,request_sha256 ON tasks BEGIN SELECT RAISE(ABORT,'Frozen request identities cannot change.'); END")
         self.db.commit()
-        require(self.one('SELECT schema_version FROM library')['schema_version']in (3,4),'This library was created by an incompatible Syntax version.')
+        require(self.one('SELECT schema_version FROM library')['schema_version']in (3,4,5),'This library was created by an incompatible Syntax version.')
         import pricing
         pricing.install(self)
         import sync_identity
@@ -68,6 +68,11 @@ class Repository:
             for run in self.rows('SELECT id FROM runs'):
                 self.db.execute('INSERT OR IGNORE INTO run_ownership VALUES (?,?,?)',(run['id'],self.device['id'],self.device['name']))
             self.db.commit()
+        if self.one('SELECT schema_version FROM library')['schema_version']==4:
+            if not new_library:self.backup(self.root/'Backups'/('Before-person-role-schema-5-'+now().replace(':','-')))
+            migration=(ROOT/'person_role_schema.sql').read_text()
+            try:self.db.executescript('BEGIN IMMEDIATE;\n'+migration+'\nUPDATE library SET schema_version=5;\nCOMMIT;')
+            except BaseException:self.db.rollback();raise
         for operation in ['UPDATE','DELETE']:
             self.db.execute(f"CREATE TRIGGER IF NOT EXISTS immutable_run_ownership_{operation.lower()} BEFORE {operation} ON run_ownership BEGIN SELECT RAISE(ABORT,'A run stays on its originating Mac.'); END")
         self.db.commit()

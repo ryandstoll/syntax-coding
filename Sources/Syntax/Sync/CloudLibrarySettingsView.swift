@@ -22,14 +22,22 @@ struct CloudLibrarySettingsView: View {
                     SettingsValueRow("Pending changes",value:cloud.summary.int("pending_uploads").formatted())
                     if let date=connection.lastSync { SettingsValueRow("Last synced",value:date.formatted(date:.abbreviated,time:.shortened)) }
                     HStack(spacing:10) {
-                        Button("Sync now") { cloud.syncNow() }.disabled(!connection.enabled)
-                        if connection.enabled { Button("Pause sync") { cloud.pause() } }
-                        else { Button("Resume sync") { cloud.connect() } }
-                    }.disabled(cloud.busy || !cloud.available)
+                        Button("Sync now") { cloud.syncNow() }.disabled(!connection.enabled || cloud.busy || !cloud.available)
+                        if connection.enabled { Button("Pause sync") { cloud.pause() }.disabled(!cloud.available) }
+                        else { Button("Resume sync") { cloud.connect() }.disabled(cloud.busy || !cloud.available) }
+                    }
                 } else {
                     Button("Connect this library to iCloud…") { confirmConnect=true }.disabled(!cloud.available || cloud.busy || store.storageLocked)
                 }
-                if cloud.busy { HStack { ProgressView().controlSize(.small);Text("Syncing library…") } }
+                if cloud.busy {
+                    HStack(alignment:.top,spacing:10) {
+                        ProgressView().controlSize(.small)
+                        VStack(alignment:.leading,spacing:4) {
+                            Text(cloud.transfer.phase)
+                            if !cloud.transfer.detail.isEmpty { Text(cloud.transfer.detail).font(EighthClimeType.caption).foregroundStyle(.secondary) }
+                        }
+                    }.accessibilityElement(children:.combine)
+                }
                 HStack(alignment:.top,spacing:24) {
                     policy("Syncs to iCloud",rows:["Research records and relationships","Transcripts and prepared source text","Codebooks, prompts and configurations","Results, evidence and saved coding history"])
                     policy("Stays on this Mac",rows:["Account credentials and device settings","Coding processes and execution queue","Runtime files","Export and backup destinations"])

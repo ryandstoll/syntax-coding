@@ -19,7 +19,7 @@ struct ProjectView:View {
             case "People":
                 VStack(alignment:.leading,spacing:16) {
                     Button("Add person to project…") { store.sheet=AppSheet(kind:.record("project_people",Record(["project_id":id]))) }
-                    ForEach(store.snapshot.records("project_people").filter{$0.string("project_id")==id}) { link in HStack { Text(store.people.first{$0.id==link.string("person_id")}?.title ?? "Person");Spacer();Text(link.string("project_person_code"));Text(link.string("role")).foregroundStyle(.secondary);Button("Edit relationship…") { store.sheet=AppSheet(kind:.record("project_people",link)) } }.padding(.vertical,8) }
+                    ForEach(store.snapshot.records("project_people").filter{$0.string("project_id")==id}) { link in HStack { Text(store.people.first{$0.id==link.string("person_id")}?.title ?? "Person");Spacer();Text(link.string("project_person_code"));Text(PersonRole.title(store.people.first{$0.id==link.string("person_id")}?.string("role") ?? "")).foregroundStyle(.secondary);Button("Edit relationship…") { store.sheet=AppSheet(kind:.record("project_people",link)) } }.padding(.vertical,8) }
                     Spacer()
                 }.padding(24)
             case "Research fields":ProjectResearchFields(projectID:id)

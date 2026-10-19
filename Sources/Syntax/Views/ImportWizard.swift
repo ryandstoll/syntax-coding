@@ -62,8 +62,11 @@ struct ImportWizard:View {
                     Text(speaker.string("label")).font(EighthClimeType.label(13))
                     if let reference=drafts[index].preview.object("metadata").values["speaker:"+speaker.id] as? String { Text("Study reference: "+reference).font(EighthClimeType.caption).foregroundStyle(.secondary) }
                     HStack {
-                        Picker("Role",selection:Binding(get:{drafts[index].roles[speaker.id] ?? speaker.string("role")},set:{drafts[index].roles[speaker.id]=$0})) { Text("Choose role").tag("unassigned");Text("Participant").tag("participant");Text("Guide").tag("guide");Text("Other").tag("other") }.frame(width:160)
-                        SelectRecord(label:"Person for "+speaker.string("label"),rows:store.people,selection:Binding(get:{drafts[index].people[speaker.id] ?? ""},set:{drafts[index].people[speaker.id]=$0}),empty:"Link to person")
+                        Picker("Role",selection:Binding(get:{drafts[index].roles[speaker.id] ?? speaker.string("role")},set:{value in
+                            drafts[index].roles[speaker.id]=value
+                            if PersonRole.values.contains(value),let linked=store.people.first(where:{$0.id==drafts[index].people[speaker.id]}),linked.string("role") != value { drafts[index].people[speaker.id]="" }
+                        })) { Text("Choose role").tag("unassigned");Text("Participant").tag("participant");Text("Guide").tag("guide");Text("Other").tag("other") }.frame(width:160)
+                        SelectRecord(label:"Person for "+speaker.string("label"),rows:PersonRole.choices(store.people,role:drafts[index].roles[speaker.id] ?? speaker.string("role"),selected:drafts[index].people[speaker.id] ?? ""),selection:Binding(get:{drafts[index].people[speaker.id] ?? ""},set:{drafts[index].people[speaker.id]=$0}),empty:"Link to person")
                     }
                 }
             }

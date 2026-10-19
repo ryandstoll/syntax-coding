@@ -23,7 +23,7 @@ python3 script/install_development.py --source "$STAGING" --output "$APP_OUTPUT"
 ARGS=(); if [ "${SYNTAX_REAL_CODING:-0}" = 1 ]; then ARGS=(--real-coding); fi
 case "$MODE" in
  --build-only) ;;
- --debug) lldb -- "$APP_OUTPUT/Contents/MacOS/SyntaxDevelopment" "${ARGS[@]}" ;;
- *) /usr/bin/open -n "$APP_OUTPUT" --args "${ARGS[@]}"
+ --debug) lldb -- "$APP_OUTPUT/Contents/MacOS/SyntaxDevelopment" ${ARGS[@]+"${ARGS[@]}"} ;;
+ *) /usr/bin/open -n "$APP_OUTPUT" --args ${ARGS[@]+"${ARGS[@]}"}
     case "$MODE" in --verify) sleep 1; pgrep -x SyntaxDevelopment >/dev/null ;; --logs|--telemetry) /usr/bin/log stream --info --style compact --predicate 'process == "SyntaxDevelopment"' ;; esac ;;
 esac

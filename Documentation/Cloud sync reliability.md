@@ -1,0 +1,26 @@
+# Cloud sync reliability update
+
+Diagnosis: one installed 0.10.0 run produced 971 synchronized files, 583 unique chunks (2.57 MB), and a 1.52 MB journal. Local capture took 0.40 seconds; unchanged capture took 0.27 seconds. The upload path issued individual fetch/save calls, with no durable upload receipts. Pause was disabled and refused while busy. Measurements used a disposable local copy and no cloud calls.
+
+## Bounded implementation
+
+1. Batch immutable record lookups (digest metadata only) and uploads, retaining existing SyntaxBlob/SyntaxChange names, payload format, file checksums and journal ordering. Bound batch count and asset bytes. Persist confirmations scoped to account/container/zone/workspace after each completed batch, including partial success. Never mark a journal published before all referenced chunks are confirmed.
+2. Track sync tasks and cancellable CloudKit operations. Persist Pause immediately, cancel active requests/backoff, retain local data/receipts, and stop dispatching further work. Resume continues the same immutable pending journal. A local engine transaction already started finishes safely before the activity ends.
+3. Show phase and confirmed/total transfer progress, bounded retry waits, and meaningful errors. Save limited local stage/timing/count/error-code diagnostics without transcript text, credentials or account identifiers. Set operation request/resource timeouts and stop after bounded transient retries; respect Apple's retry-after interval.
+4. Test legacy record transfer, batch reduction, partial/lost-response recovery, restart receipts and namespace isolation, cancellation during a suspended request/backoff, corrupt files/conflicting cloud records, and final publication ordering with a simulated CloudKit client. Run app/native regressions alongside the pending person-role update. Build/inspect the isolated development app. Run a signed live CloudKit check with temporary synthetic data. A physical second-Mac check remains a release pilot, not a simulated-test claim.
+
+No cloud reset, deletion, account change, replacement of research records, or pruning of coding provenance is part of the fix. The existing cloud record format remains 1. Pending person-role schema-5 requirements remain separate.
+
+## Transfer bounds and recovery
+
+Metadata lookups and asset writes use at most 100 records and 16 MiB of source assets per batch. A server size-limit response recursively splits the batch. Each batch keeps the original immutable record IDs and confirms both record type and digest. Successful per-record results survive a partial failure; after a lost response, metadata is reconciled before retrying a write. The publication marker is sent only after all file chunks and journal chunks are confirmed. A sender restart uses its namespace-scoped receipts; a receiver verifies cached chunks and advances its server change token only after all journals on the page were saved locally.
+
+The maximum request inactivity is 30 seconds; resource work is bounded to 120 seconds with a 125-second caller watchdog. Eligible transient upload failures receive at most three attempts and Apple's retry-after interval, with waits above 60 seconds returned to the ordinary sync scheduler instead of holding the panel busy. Download failures retain verified chunks and resume through the ordinary sync scheduler. Automatic failed sync cycles back off, up to five minutes, while respecting a longer Apple retry-after value. Pause saves disabled state first, cancels request/backoff tasks and keeps all pending immutable work. A transaction already sent to the local engine finishes safely; its acknowledgement cannot restart cancelled transfer work.
+
+## Verification on October 19, 2026
+
+The final signed production-entitlement test used 583 unique synthetic file chunks plus a journal in a new temporary zone. Upload took 11.576 seconds with 14 CloudKit operations; cold download took 7.278 seconds with 11 operations. Recreating the transport and replaying the upload took 0.076 seconds with zero operations. All journal and file bytes matched; the temporary zone was removed. This is an actual iCloud test on this Mac, not a measurement of the affected Mac’s library or a two-account invitation test.
+
+Thirteen native sync tests passed, including active-request cancellation, persisted Pause, partial/lost-response recovery, receipt isolation, timeouts, bounded retries, adaptive batch splitting, and publication ordering. The complete suite passed: 13 native, 125 engine, 6 repository and 48 release-tooling tests, plus desktop regression checks. The longitudinal fixture also passed with two participants, 16 sessions each, eight dimensions, 1,024 assessments and 2,048 assignments, including replication, migration, evidence, backup restore and export.
+
+The isolated development app builds and opens as 0.11.0 (21), retaining the production-cloud guard in development. The installed app remains 0.10.0 (20). Source is ready for review and commit; notarization, publication, installation and the affected-Mac pilot have not been performed. All connected Macs must update before shared-library editing because this release also includes the separately requested person-role schema migration.

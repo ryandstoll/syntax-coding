@@ -4,7 +4,7 @@ from datetime import date
 from common import now,uid,require,canonical
 FIELDS={
 'projects':['project_code','name','description','external_reference'],
-'people':['display_name','external_reference','notes'],
+'people':['display_name','role','external_reference','notes'],
 'organizations':['organization_code','name','external_reference','notes','organization_type','industry','location'],
 'sessions':['session_number','session_code','title','session_type_id','occurred_on','started_at','time_zone','duration_seconds','external_reference','notes'],
 'affiliations':['person_id','organization_id','role','job_title','department','starts_on','ends_on','notes']}
@@ -24,6 +24,9 @@ def save_record(repo,kind,fields,new_id=None):
     require(kind in FIELDS,'Unknown research record type.')
     data={k:v for k,v in fields.items() if k in FIELDS[kind]};identifier=fields.get('id') or new_id or uid()
     for key in {'projects':['name'],'people':['display_name'],'organizations':['name'],'sessions':['title'],'affiliations':['person_id','organization_id','role']}[kind]:require(str(data.get(key,'')).strip(),key.replace('_',' ').capitalize()+' is required.')
+    if kind=='people':
+        if not fields.get('id'):data.setdefault('role','participant')
+        if 'role' in data:require(data['role'] in ('participant','guide'),'Choose Participant or Guide.')
     dates(data);stamp=now()
     with repo.transaction():
         if fields.get('id'):
@@ -48,8 +51,14 @@ def save_membership(repo,kind,p):
     require(kind in ('project_people','project_organizations'),'Unknown membership type.')
     person=kind=='project_people';key='person_id' if person else 'organization_id';table='people' if person else 'organizations'
     require(repo.one('SELECT id FROM projects WHERE id=?',(p.get('project_id'),)) and repo.one(f'SELECT id FROM {table} WHERE id=?',(p.get(key),)),'Choose a project and '+('person.' if person else 'organization.'))
-    require(str(p.get('role','')).strip(),'Specify the relationship role.')
-    data={'project_id':p['project_id'],key:p[key],'role':p['role']}
+    old=repo.one(f'SELECT * FROM {kind} WHERE id=?',(p.get('id'),)) if p.get('id') else None
+    if person:
+        current=repo.one('SELECT role FROM people WHERE id=?',(p[key],))['role']
+        membership_role=old['role'] if old else current
+        require(membership_role,'Choose Participant or Guide on the person before adding project membership.')
+    else:membership_role=p.get('role')
+    require(str(membership_role or '').strip(),'Specify the relationship role.')
+    data={'project_id':p['project_id'],key:p[key],'role':membership_role}
     if person:
         data.update(project_person_code=p.get('project_person_code') or p.get('code') or p[key][:8],cohort=p.get('cohort') or None,enrolled_on=p.get('enrolled_on') or p.get('starts_on') or None,withdrawn_on=p.get('withdrawn_on') or p.get('ends_on') or None,notes=p.get('notes') or None)
         dates(data,'enrolled_on','withdrawn_on')
@@ -63,7 +72,7 @@ def save_membership(repo,kind,p):
             repo.db.execute(f'UPDATE {kind} SET '+','.join(k+'=?' for k in data)+' WHERE id=?',(*data.values(),identifier))
         else:
             # Legacy import callers retrieve the existing membership, preserving its identity and attributes.
-            existing=repo.one(f'SELECT * FROM {kind} WHERE project_id=? AND {key}=? AND role=?'+('' if person else ' AND COALESCE(starts_on,\'\')=COALESCE(?,\'\')'),(p['project_id'],p[key],p['role'])+(() if person else (data.get('starts_on'),)))
+            existing=repo.one(f'SELECT * FROM {kind} WHERE project_id=? AND {key}=? AND role=?'+('' if person else ' AND COALESCE(starts_on,\'\')=COALESCE(?,\'\')'),(p['project_id'],p[key],membership_role)+(() if person else (data.get('starts_on'),)))
             if existing:
                 require(not identifier or identifier==existing['id'],'This project relationship already exists. Edit the existing relationship instead.')
                 identifier=existing['id'];repo.db.execute(f'UPDATE {kind} SET '+','.join(k+'=?' for k in data)+' WHERE id=?',(*data.values(),identifier))
@@ -175,3 +184,11 @@ def save_relationship(repo,p):
             require(definition and definition['target_kind']==kind and value.get('record_id')==result['id'],'Research value belongs to another relationship.')
             save_value(repo,definition,result['id'],value.get('value'))
     return result
+
+
+def set_person_role(repo,p):
+    require(p.get('role') in ('participant','guide'),'Choose Participant or Guide.')
+    require(repo.one('SELECT id FROM people WHERE id=?',(p.get('id'),)),'Person does not exist.')
+    with repo.transaction():
+        repo.db.execute('UPDATE people SET role=?,updated_at=? WHERE id=?',(p['role'],now(),p['id']))
+    return {'id':p['id']}

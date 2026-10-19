@@ -25,7 +25,7 @@ The current release requires an Apple Silicon Mac running macOS 14 or later. Aut
 | **Queue** | Manage queued coding work on this Mac. |
 | **Codebook Studio** | Create dimensions, author or import codebooks and master prompts, save drafts, publish versions, duplicate dimensions and restore earlier content as a new version. |
 | **Experiment Bench** | Compare coding conditions using different models, reasoning settings, codebook versions, context windows or concurrency, with independent repetitions. |
-| **People & organizations** | Maintain participant and guide profiles, organizations, dated affiliations and project relationships. |
+| **People & organizations** | Choose Participant or Guide directly on each person; maintain profiles, organizations, dated affiliations and project memberships. |
 | **Projects** | Organize research records, sessions and transcripts, including project-specific research fields. |
 
 Projects can involve multiple organizations, and people can participate in multiple projects. Persistent identities connect a participant’s sessions and transcripts across time.

@@ -41,15 +41,16 @@ class ResearchTests(unittest.TestCase):
     def test_organization_profile_can_create_linked_person(self):
         person,org=[uid(),uid()]
         research.save_profile(self.repo,{'kind':'organizations','new_id':org,'fields':{'name':'Synthetic school','industry':'Education'},
-            'related_records':[{'kind':'people','id':person,'fields':{'display_name':'Synthetic director'}}],
+            'related_records':[{'kind':'people','id':person,'fields':{'display_name':'Synthetic director','role':'guide'}}],
             'affiliations':[{'id':uid(),'person_id':person,'role':'employee','job_title':'Director'}],
             'memberships':[{'id':uid(),'project_id':self.f.project,'role':'research partner'}]})
         self.assertEqual(self.repo.one('SELECT * FROM affiliations WHERE organization_id=?',(org,))['person_id'],person)
-    def test_membership_role_edit_preserves_stable_id_notes_and_attributes(self):
+        self.assertEqual(self.repo.one('SELECT role FROM people WHERE id=?',(person,))['role'],'guide')
+    def test_membership_edit_preserves_legacy_role_stable_id_notes_and_attributes(self):
         member=self.membership();fid=self.field('cohort_detail','project_people')
         research.save_relationship(self.repo,{'kind':'project_people','fields':member|{'role':'guide','notes':'Updated note'},'research_values':[{'field_id':fid,'record_id':member['id'],'value':'Longitudinal'}]})
         saved=self.repo.one('SELECT * FROM project_people WHERE id=?',(member['id'],))
-        self.assertEqual(saved['role'],'guide');self.assertEqual(saved['notes'],'Updated note')
+        self.assertEqual(saved['role'],'participant');self.assertEqual(saved['notes'],'Updated note')
         self.assertEqual(self.repo.one('SELECT value_json FROM research_values WHERE field_id=?',(fid,))['value_json'],'"Longitudinal"')
         self.assertEqual(self.repo.one('SELECT count(*) n FROM project_people WHERE person_id=?',(self.f.person,))['n'],1)
     def test_typed_values_and_invalid_value_rollback(self):
@@ -111,7 +112,7 @@ class ResearchTests(unittest.TestCase):
         for role in ['employee','advisor']:research.save_record(self.repo,'affiliations',{'person_id':f.person,'organization_id':org,'role':role})
         fid=self.field('experience',typ='number');research.save_profile(self.repo,self.profile(research_values=[{'field_id':fid,'value':12}]))
         contract,tables=exporting.collect(self.repo,{})
-        self.assertEqual(contract['version'],'1.3');self.assertEqual(len(tables['Assessments']),4);self.assertEqual(len(tables['Assignments']),4);self.assertEqual(len(tables['Affiliations']),2);self.assertEqual(len(tables['ResearchValues']),1)
+        self.assertEqual(contract['version'],'1.4');self.assertEqual(len(tables['Assessments']),4);self.assertEqual(len(tables['Assignments']),4);self.assertEqual(len(tables['Affiliations']),2);self.assertEqual(len(tables['ResearchValues']),1)
         second=research.save_record(self.repo,'projects',{'name':'Other'})['id'];self.field('private_to_other',project=second)
         _,scoped=exporting.collect_research(self.repo,f.project)
         self.assertEqual({r['project_id'] for r in scoped['ResearchFields']},{f.project})
@@ -129,7 +130,7 @@ class MigrationTests(unittest.TestCase):
             db.execute('INSERT INTO project_people(project_id,person_id,project_person_code,role) VALUES (?,?,?,?)',(project,person,'OLD-P','participant'));db.commit();db.close()
             (root/'Library.json').write_text(canonical({'application':'Syntax','format_version':1,'library_id':sqlite3.connect(root/'Research.sqlite').execute('SELECT id FROM library').fetchone()[0]}))
             repo=Repository(root);identifier=repo.one('SELECT id FROM project_people')['id']
-            self.assertTrue(identifier);self.assertEqual(repo.one('SELECT schema_version FROM library')['schema_version'],4)
+            self.assertTrue(identifier);self.assertEqual(repo.one('SELECT schema_version FROM library')['schema_version'],5)
             backups=list((root/'Backups').glob('Before-research-schema-2-*/Research.sqlite'));self.assertEqual(len(backups),1)
             old=sqlite3.connect(backups[0]);self.assertEqual(old.execute('SELECT schema_version FROM library').fetchone()[0],1);old.close();repo.close()
             repo=Repository(root);self.assertEqual(repo.one('SELECT id FROM project_people')['id'],identifier);repo.close()

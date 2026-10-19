@@ -27,11 +27,12 @@ for t in r.rows('SELECT * FROM tasks'):
 r.db.execute("UPDATE runs SET state='completed' WHERE id=?",(rid,));r.db.commit();results.select_first(r,rid)
 # Exercise the actual additive migration from a completed schema-3 data set.
 old_tables={x['name']:r.rows('SELECT * FROM "'+x['name']+'"') for x in r.rows("SELECT name FROM sqlite_master WHERE type='table'") if not x['name'].startswith('sync_') and x['name'] not in {'run_ownership','library'}}
+for person in old_tables['people']:person.pop('role',None)
 files={str(p.relative_to(r.root)):digest(p.read_bytes()) for p in storage.content_files(r.root)};root=r.root;r.close()
 db=sqlite3.connect(root/'Research.sqlite')
 for t in ['sync_record_heads','sync_versions','sync_conflicts','sync_packets','sync_heads','sync_baseline','sync_state','sync_event_ids','run_ownership']:db.execute('DROP TABLE '+t)
-db.execute('UPDATE library SET schema_version=3');db.commit();db.close();r=Repository(root);f.repo=r
-assert all(r.rows('SELECT * FROM "'+t+'"')==rows for t,rows in old_tables.items())
+db.execute('ALTER TABLE people DROP COLUMN role');db.execute('UPDATE library SET schema_version=3');db.commit();db.close();r=Repository(root);f.repo=r
+assert all(r.rows('SELECT '+','.join(rows[0])+' FROM "'+t+'"')==rows for t,rows in old_tables.items() if rows)
 assert all(digest((root/p).read_bytes())==h for p,h in files.items())
 migration=storage.history(r);assert any('Before-cloud-schema-4-' in b['path'] for b in migration)
 migration_seconds=time.monotonic()-start
@@ -44,6 +45,6 @@ for table in ['people','sessions','transcripts','blocks','sentences','assessment
  assert sorted(map(canonical,r.rows('SELECT * FROM '+table)))==sorted(map(canonical,other.rows('SELECT * FROM '+table)))
 clock=time.monotonic();backup=other.backup();restored=storage.restore(backup['path'],base/'Recovered.syntaxlibrary');storage.verify(restored['path']);backup_seconds=time.monotonic()-clock
 clock=time.monotonic();out=exporting.export(other,{'destination':str(base/'Export'),'filters':{'run_id':rid}});assert out['assessments']==1024 and out['assignments']==2048
-contract,tables=exporting.collect(other,{'run_id':rid});assert contract['version']=='1.3';assert tables['Runs'][0]['owner_device_id']==r.device['id'];export_seconds=time.monotonic()-clock
+contract,tables=exporting.collect(other,{'run_id':rid});assert contract['version']=='1.4';assert tables['Runs'][0]['owner_device_id']==r.device['id'];export_seconds=time.monotonic()-clock
 report={'status':'PASS','participants':2,'sessions_per_participant':16,'dimensions':8,'assessments':1024,'assignments':2048,'old_schema_3_tables_and_files_preserved':True,'migration_fixture_setup_seconds':migration_seconds,'replication_seconds':sync_seconds,'backup_restore_seconds':backup_seconds,'export_seconds':export_seconds,'total_seconds':time.monotonic()-start,'replica_integrity':verified,'export_contract':contract['version'],'export_tables':len(tables),'model_calls':0,'cloud_calls':0,'fixture':str(base),'legacy_historical_verifier':'verify_research_update.py compares against the initial development-library baseline and is not the release-4 preservation test.'}
 atomic(ROOT/'Verification/Cloud Scale Verification.json',json.dumps(report,indent=2));print(json.dumps(report,indent=2));other.close();f.close()

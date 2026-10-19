@@ -8,6 +8,8 @@ import Combine
     @Published private(set) var summary=Record()
     @Published private(set) var busy=false
     @Published private(set) var message="On this Mac"
+    @Published private(set) var transfer=CloudTransferProgress(phase:"Ready")
+    @Published private(set) var syncStarted:Date?
     @Published var error: String?
     @Published private(set) var libraries: [SyntaxCloudLibrary]=[]
     @Published private(set) var members: [SyntaxCloudMember]=[]
@@ -15,26 +17,34 @@ import Combine
     @Published private(set) var invitationURL: URL?
     private weak var store: AppStore?
     private var loop: Task<Void,Never>?
+    private var activityTask:Task<Void,Never>?
+    private var syncTask:Task<Void,Error>?
+    private let operations=CloudOperationPool()
+    private var retryNotBefore=Date.distantPast
+    private var failureCount=0
     private var root: URL?
     private var holder=UUID().uuidString.lowercased()
     private var sharingKnown=false
     private var reservationTask:Task<Date,Error>?
     private var queuedInvitation: CKShare.Metadata?
-    let mutations: Set<String>=["save_record","save_profile","save_relationship","save_research_field","import_transcript","codebook_save","codebook_delete","codebook_restore","codebook_draft","codebook_draft_discard","codebook_draft_publish","configuration_save","configuration_archive","link_project_person","link_project_organization","permit_codebook","queue_run","queue_experiment","manual_save","select_target","annotation","pricing_refresh","estimate_run"]
+    let mutations: Set<String>=["set_person_role","save_record","save_profile","save_relationship","save_research_field","import_transcript","codebook_save","codebook_delete","codebook_restore","codebook_draft","codebook_draft_discard","codebook_draft_publish","configuration_save","configuration_archive","link_project_person","link_project_organization","permit_codebook","queue_run","queue_experiment","manual_save","select_target","annotation","pricing_refresh","estimate_run"]
     var containerID: String? { guard AppEnvironment.current.isProduction else { return nil }; return Bundle.main.object(forInfoDictionaryKey:"SyntaxCloudKitContainer") as? String }
     var available: Bool { containerID != nil }
     var shared: Bool { connection != nil && (!sharingKnown || connection?.shared == true || connection?.scope == "shared") }
     var editing: Bool { reservationExpires>Date() }
     var libraryLabel: String { connection == nil ? "On this Mac" : shared ? "Shared library" : "iCloud library" }
-    init(store: AppStore) { self.store=store }
+    init(store: AppStore? = nil, connection: SyntaxCloudConnection? = nil, root: URL? = nil) { self.store=store;self.connection=connection;self.root=root }
     private func call(_ method: String,_ params: [String:Any]=[:]) async throws -> Record {
         guard let store else { throw SyntaxCloudError("The local library is unavailable.") }
-        return Record(try await store.engine.call(method,params))
+        try Task.checkCancellation()
+        let result=Record(try await store.engine.call(method,params))
+        try Task.checkCancellation();return result
     }
     private var directory: URL { (root ?? store!.engine.library).appendingPathComponent("Workspace Sync") }
     private func transport() throws -> SyntaxCloudTransport {
         guard let connection,connection.container==containerID,["private","shared"].contains(connection.scope),UUID(uuidString:connection.workspace) != nil,connection.zone=="Syntax-"+connection.workspace,!connection.account.isEmpty else { throw SyntaxCloudError("Install the signed iCloud-enabled Syntax release to connect.") }
-        return SyntaxCloudTransport(connection:connection,directory:directory)
+        let value=SyntaxCloudTransport(connection:connection,directory:directory,pool:operations)
+        value.progress={ [weak self] in self?.updateProgress($0) };return value
     }
     private func saveConnection() throws {
         guard let connection else { return }
@@ -59,7 +69,7 @@ import Combine
         loop=Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for:.seconds(30));guard let self,!Task.isCancelled else { return }
-                if self.connection?.enabled==true,!self.busy,self.store?.installingUpdate != true,self.store?.managingLibrary != true {
+                if self.connection?.enabled==true,Date()>=self.retryNotBefore,!self.busy,self.store?.installingUpdate != true,self.store?.managingLibrary != true {
                     do { try await self.synchronize() } catch { self.failed(error) }
                 }
             }
@@ -73,44 +83,69 @@ import Combine
             if connection?.enabled==true,available { try await refreshMembers() }
         } catch { failed(error) }
     }
+    private func updateProgress(_ value:CloudTransferProgress) {
+        transfer=value
+        CloudSyncDiagnostics.record(directory:directory,phase:value.phase,completed:value.completed,total:value.total)
+    }
+    private func finishedActivity() {
+        if let syncStarted { CloudSyncDiagnostics.record(directory:directory,phase:connection?.enabled==false ? "Paused":"Finished",seconds:Date().timeIntervalSince(syncStarted)) }
+        busy=false;syncStarted=nil
+        if connection?.enabled==false { message="Sync paused";transfer = .init(phase:"Sync paused") }
+    }
     private func failed(_ error: Error) {
+        CloudSyncDiagnostics.record(directory:directory,phase:transfer.phase,error:error)
+        if error is CancellationError || (error as? CKError)?.code == .operationCancelled {
+            message=connection?.enabled==false ? "Sync paused":"Sync stopped";return
+        }
+        failureCount+=1
+        retryNotBefore=Date().addingTimeInterval(max(CloudImmutableUploader.serverRetryAfter(error) ?? 0,min(300,Double(failureCount)*30)))
         self.error=error.localizedDescription;message="Sync needs attention"
         if error is SyntaxCloudAccountChanged { connection?.enabled=false;try? saveConnection();reservationExpires = .distantPast }
     }
     func perform(_ operation: @escaping () async throws -> Void) {
         guard !busy,store?.installingUpdate != true,store?.managingLibrary != true else { return }
-        busy=true;error=nil
-        Task { defer { busy=false };do { try await operation() } catch { failed(error) } }
+        busy=true;error=nil;syncStarted=Date()
+        activityTask=Task {
+            defer { finishedActivity();activityTask=nil }
+            do { try await operation();try Task.checkCancellation() } catch { failed(error) }
+        }
     }
     func connect() {
         perform {
             guard let id=self.containerID else { throw SyntaxCloudError("Install the signed iCloud-enabled build to connect.") }
             let local=try await self.call("sync_status")
             let container=CKContainer(identifier:id)
-            guard try await container.accountStatus() == .available else { throw SyntaxCloudError("Sign in to iCloud in System Settings first.") }
+            guard try await self.operations.value({ try await container.accountStatus() }) == .available else { throw SyntaxCloudError("Sign in to iCloud in System Settings first.") }
             if self.connection==nil {
                 let workspace=local.string("workspace")
-                let c=SyntaxCloudConnection(container:id,workspace:workspace,zone:"Syntax-"+workspace,owner:CKCurrentUserDefaultName,scope:"private",account:try await container.userRecordID().recordName,enabled:true)
-                try await SyntaxCloudTransport(connection:c,directory:self.directory).prepareOwner(workspace:workspace,name:self.store?.libraryName ?? "Research library")
-                self.connection=c
-            } else { try await self.transport().checkAccount();self.connection?.enabled=true }
+                let c=SyntaxCloudConnection(container:id,workspace:workspace,zone:"Syntax-"+workspace,owner:CKCurrentUserDefaultName,scope:"private",account:try await self.operations.value({try await container.userRecordID()}).recordName,enabled:true)
+                try await SyntaxCloudTransport(connection:c,directory:self.directory,pool:self.operations).prepareOwner(workspace:workspace,name:self.store?.libraryName ?? "Research library")
+                try Task.checkCancellation();self.connection=c
+            } else { try await self.transport().checkAccount();try Task.checkCancellation();self.connection?.enabled=true }
             if !local.bool("enabled") { self.summary=try await self.call("sync_enable") }
             try self.saveConnection();try await self.synchronizeBody()
         }
     }
     func pause() {
-        guard !busy else { return }
-        connection?.enabled=false;reservationExpires = .distantPast
-        do { try saveConnection();message="Sync paused" } catch { failed(error) }
+        guard connection != nil else { return }
+        let prior=connection?.enabled;connection?.enabled=false
+        do { try saveConnection() } catch { connection?.enabled=prior ?? true;failed(error);return }
+        reservationExpires = .distantPast
+        activityTask?.cancel();syncTask?.cancel();reservationTask?.cancel();operations.cancelAll()
+        message=busy ? "Pausing sync…":"Sync paused";error=nil
+        updateProgress(.init(phase:busy ? "Pausing sync · finishing any local save":"Sync paused"))
     }
     func synchronize() async throws {
         guard !busy,connection?.enabled==true else { return }
-        busy=true;defer { busy=false }
-        try await synchronizeBody()
+        busy=true;error=nil;syncStarted=Date()
+        let task=Task { try await self.synchronizeBody() };syncTask=task
+        defer { finishedActivity();syncTask=nil }
+        try await task.value
     }
     func syncNow() { perform { try await self.synchronizeBody() } }
     private func synchronizeBody() async throws {
         guard connection?.enabled==true,let store,!store.installingUpdate else { return }
+        updateProgress(.init(phase:"Checking iCloud connection"))
         let identity=try await call("sync_status")
         guard connection?.workspace==identity.string("workspace") else { throw SyntaxCloudError("The cloud connection belongs to another library. Sync is stopped.") }
         let cloud=try transport();try await cloud.checkAccount();try await refreshMembers()
@@ -120,10 +155,21 @@ import Combine
         }
         if editing { try await reserve() }
         message="Syncing…"
+        updateProgress(.init(phase:"Preparing local changes"))
         let capture=try await call("sync_capture");summary=capture
-        for packet in try await outgoing() { try await cloud.upload(packet);_ = try await call("sync_published",["id":packet.id]) }
+        let packets=try await outgoing()
+        for (index,packet) in packets.enumerated() {
+            try Task.checkCancellation()
+            cloud.progress={ [weak self] value in
+                var value=value
+                if packets.count>1 { value.phase+=" · change \(index+1) of \(packets.count)" }
+                self?.updateProgress(value)
+            }
+            try await cloud.upload(packet);_ = try await call("sync_published",["id":packet.id])
+        }
+        cloud.progress={ [weak self] in self?.updateProgress($0) }
         try await cloud.download { path in _ = try await self.call("sync_receive",["path":path.path]) }
-        summary=try await call("sync_status");connection?.lastSync=Date();try saveConnection()
+        summary=try await call("sync_status");try Task.checkCancellation();connection?.lastSync=Date();try saveConnection();failureCount=0;retryNotBefore = .distantPast
         message=summary.records("conflicts").isEmpty && summary.int("waiting")==0 && summary.records("failures").isEmpty ? "Up to date" : "Sync needs attention"
         error=summary.string("error").isEmpty ? nil : summary.string("error")
         await store.refresh()
@@ -181,7 +227,7 @@ import Combine
     func findLibraries() {
         perform {
             guard let id=self.containerID else { throw SyntaxCloudError("Install the signed iCloud-enabled build first.") }
-            let container=CKContainer(identifier:id);guard try await container.accountStatus() == .available else { throw SyntaxCloudError("Sign in to iCloud in System Settings first.") }
+            let container=CKContainer(identifier:id);guard try await self.operations.value({ try await container.accountStatus() }) == .available else { throw SyntaxCloudError("Sign in to iCloud in System Settings first.") }
             var choices=[SyntaxCloudLibrary]()
             for (scope,db) in [("private",container.privateCloudDatabase),("shared",container.sharedCloudDatabase)] {
                 for zone in try await db.allRecordZones() where zone.zoneID.zoneName.hasPrefix("Syntax-") {
@@ -205,7 +251,7 @@ import Combine
         do {
             _ = try await call("sync_enable",["workspace":choice.id])
             let container=CKContainer(identifier:id)
-            connection=SyntaxCloudConnection(container:id,workspace:choice.id,zone:choice.zone.zoneName,owner:choice.zone.ownerName,scope:choice.scope,account:try await container.userRecordID().recordName,enabled:true,shared:choice.scope=="shared")
+            connection=SyntaxCloudConnection(container:id,workspace:choice.id,zone:choice.zone.zoneName,owner:choice.zone.ownerName,scope:choice.scope,account:try await self.operations.value({try await container.userRecordID()}).recordName,enabled:true,shared:choice.scope=="shared")
             try saveConnection();await store.acceptLibrary(result);try await synchronizeBody()
         } catch { await store.acceptLibrary(result);throw error }
     }

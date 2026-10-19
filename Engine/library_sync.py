@@ -115,19 +115,24 @@ def ancestors(r,id):
         found.add(id);stack.extend(json.loads(version(r,id)['parents_json']))
     return found
 
+def current_value(t,value):
+    if t=='people' and isinstance(value,dict):return dict(value,role=value.get('role'))
+    return value
+
 def equivalent(t,a,b):
+    a,b=current_value(t,a),current_value(t,b)
     if t=='assets' and a and b:return {k:v for k,v in a.items() if k!='created_at'}=={k:v for k,v in b.items() if k!='created_at'}
     return a==b
 
 def merged(r,t,key):
-    ids=heads(r,t,key);values=[json.loads(version(r,v)['value_json']) for v in ids]
+    ids=heads(r,t,key);values=[current_value(t,json.loads(version(r,v)['value_json'])) for v in ids]
     if not values:return None,None
     if all(equivalent(t,values[0],v) for v in values):return values[0],None
     if t in IMMUTABLE or t in {'@events','@files'}:return None,{'reason':'Different immutable contents' if t in IMMUTABLE or t=='@events' else 'Different saved files'}
     shared=set.intersection(*(ancestors(r,id) for id in ids))
     # A common ancestor nearest to all heads is the three-way merge base.
     candidates=[id for id in shared if not any(id!=other and id in ancestors(r,other) for other in shared)]
-    bases=[json.loads(version(r,v)['value_json']) for v in candidates]
+    bases=[current_value(t,json.loads(version(r,v)['value_json'])) for v in candidates]
     base=bases[0] if bases and all(bases[0]==v for v in bases) else None
     if base is None or any(v is None for v in values):return None,{'reason':'Concurrent creation or removal'}
     output={};conflicts=[]
@@ -151,7 +156,10 @@ def check_operation(r,op,author):
     elif t=='@events':require(value is not None and set(value)=={'run_id','attempt_id','kind','occurred_at','payload_json'},'Invalid event revision.')
     else:
         where(r,t,op['key'])
-        if value is not None:require(isinstance(value,dict) and set(value)=={c['name'] for c in columns(r,t)} and row_key(r,t,value)==op['key'],'Record fields or identity do not match this Syntax version.')
+        if value is not None:
+            value=current_value(t,value)
+            require(isinstance(value,dict) and set(value)=={c['name'] for c in columns(r,t)} and row_key(r,t,value)==op['key'],'Record fields or identity do not match this Syntax version.')
+            if t=='people':require(value['role'] in (None,'participant','guide'),'Invalid person role in synchronized record.')
         if t in IMMUTABLE:require(value is not None,'Frozen research records cannot be removed.')
     for parent in op['parents']:
         old=version(r,parent);require(old['table_name']==t and old['row_key']==op['key'],'A revision references a different record.')
@@ -176,7 +184,7 @@ def record_packet(r,ops):
     if not ops:return None
     parents=[x['id'] for x in r.rows('SELECT id FROM sync_heads ORDER BY id')]
     files=[op['value'] for op in ops if op['table']=='@files']
-    packet={'format':PROTOCOL,'schema':4,'workspace':r.one('SELECT id FROM library')['id'],'author':r.device['id'],'device_name':r.device['name'],'created_at':now(),'parents':parents,'operations':ops,'files':files}
+    packet={'format':PROTOCOL,'schema':5,'workspace':r.one('SELECT id FROM library')['id'],'author':r.device['id'],'device_name':r.device['name'],'created_at':now(),'parents':parents,'operations':ops,'files':files}
     raw=canonical(packet);id=digest(raw);atomic(directory(r)/'Packets'/f'{id}.json',raw)
     with r.transaction():
         r.insert('sync_packets',id=id,state='outbox',created_at=packet['created_at'])
@@ -222,7 +230,7 @@ def receive(r,path):
     if not setting(r,'apply_error'):capture(r)
     source=Path(path).resolve();require(source.is_relative_to(directory(r).resolve()) and not source.is_symlink(),'Incoming file must be in this library’s sync staging folder.')
     raw=source.read_bytes();require(len(raw)<=256*1024*1024,'Oversized sync packet.');p=strict_json(raw);id=digest(raw)
-    require(set(p)=={'format','schema','workspace','author','device_name','created_at','parents','operations','files'} and p['format']==1 and p['schema']==4 and p['workspace']==r.one('SELECT id FROM library')['id'],'Unsupported format or different library identity.')
+    require(set(p)=={'format','schema','workspace','author','device_name','created_at','parents','operations','files'} and p['format']==1 and p['schema'] in (4,5) and p['workspace']==r.one('SELECT id FROM library')['id'],'Unsupported format or different library identity.')
     require(isinstance(p['author'],str) and re.fullmatch('[0-9a-f-]{36}',p['author']) and isinstance(p['operations'],list) and 0<len(p['operations'])<=1000000 and isinstance(p['parents'],list) and all(valid_hash(h) for h in p['parents']),'Invalid sync packet.')
     require(len(p['parents'])==len(set(p['parents'])) and len({o['id'] for o in p['operations']})==len(p['operations']) and len({(o['table'],o['key']) for o in p['operations']})==len(p['operations']),'Repeated sync identities.')
     require(p['files']==[op['value'] for op in p['operations'] if op['table']=='@files'],'File manifest differs from its operations.')

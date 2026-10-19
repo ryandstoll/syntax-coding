@@ -52,9 +52,9 @@ class AuthoringTests(unittest.TestCase):
         root=self.r.root;old={t:self.r.rows('SELECT * FROM '+t) for t in ['dimensions','codebook_versions','prompt_versions','blocks','sentences']};self.r.close()
         db=sqlite3.connect(root/'Research.sqlite')
         for table in ['codebook_drafts','experiment_condition_configurations','configuration_preset_versions','configuration_presets']:db.execute('DROP TABLE '+table)
-        db.execute('UPDATE library SET schema_version=2');db.commit();db.close()
+        db.execute('ALTER TABLE people DROP COLUMN role');db.execute('UPDATE library SET schema_version=2');db.commit();db.close()
         self.r=Repository(root);self.f.repo=self.r
-        self.assertEqual(self.r.one('SELECT schema_version FROM library')['schema_version'],4)
+        self.assertEqual(self.r.one('SELECT schema_version FROM library')['schema_version'],5)
         for table,rows in old.items():self.assertEqual(self.r.rows('SELECT * FROM '+table),rows)
         backups=list((root/'Backups').glob('Before-authoring-schema-3-*'));self.assertEqual(len(backups),1);self.assertTrue(library_storage.verify(backups[0],True)['ok'])
     def test_failed_condition_rolls_back_whole_experiment(self):
@@ -93,7 +93,7 @@ class AuthoringTests(unittest.TestCase):
         self.assertTrue(all(r['input_tokens'] is None for r in data['runs']))
         target=Path(self.temp.name)/'Experiment export';experiments.export(self.r,{'id':exp['experiment_id'],'destination':str(target)})
         self.assertEqual(len(list(target.glob('*/Results.xlsx'))),4);self.assertTrue((target/'Paired Agreement.jsonl').exists());self.assertEqual(self.r.rows('SELECT * FROM result_selections'),[])
-        package=json.loads(next(target.glob('*/Data Dictionary.json')).read_text());self.assertEqual(package['version'],'1.3')
+        package=json.loads(next(target.glob('*/Data Dictionary.json')).read_text());self.assertEqual(package['version'],'1.4')
     def test_saved_configuration_export_provenance(self):
         saved=configurations.save(self.r,self.settings(name='Reusable'));run=self.f.run(**self.settings(),based_on_preset_version_id=saved['id'])
         _,tables=exporting.collect(self.r,{'run_id':run['run_id']})

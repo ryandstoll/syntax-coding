@@ -2,6 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
+swift test
 bash script/test.sh
 python3 -m unittest discover -s Tests/Repository -v
 if [ ! -x .build/release-tools/bin/python ]; then echo "Run python3 script/release.py setup once to install release test tools." >&2; exit 1; fi

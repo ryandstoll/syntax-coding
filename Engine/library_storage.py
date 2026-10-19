@@ -53,7 +53,7 @@ def verify(root,check_manifest=False):
     try:
         errors=[];meta=json.loads((r.root/'Library.json').read_text());lib=r.one('SELECT * FROM library')
         require(meta.get('application')=='Syntax' and meta.get('library_id')==lib['id'],'Library identity does not match its database.')
-        require(lib['schema_version'] in (1,2,3,4),'This library requires a different Syntax version.')
+        require(lib['schema_version'] in (1,2,3,4,5),'This library requires a different Syntax version.')
         require(r.one('PRAGMA integrity_check')['integrity_check']=='ok','SQLite integrity check failed.')
         require(not r.rows('PRAGMA foreign_key_check'),'Unresolved database references.')
         for a in r.rows('SELECT * FROM assets'):r.read_asset(a['id'])

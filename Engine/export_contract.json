@@ -1,6 +1,6 @@
 {
   "contract": "Syntax statistical data package",
-  "version": "1.3",
+  "version": "1.4",
   "selection": "Selected project/transcript/dimension targets and chosen task assessments; explicit run/condition scopes remain separate. Metadata includes all referenced records.",
   "format": {
     "csv_encoding": "UTF-8 with BOM",
@@ -68,6 +68,11 @@
           "name": "display_name",
           "type": "text",
           "nullable": false
+        },
+        {
+          "name": "role",
+          "type": "text",
+          "nullable": true
         },
         {
           "name": "external_reference",
@@ -2454,7 +2459,8 @@
     "Assignments.supporting_text": "Exact merged adjacent source spans; LF between nonadjacent spans",
     "Assignments.source_sentence_ids_json": "Ordered array of source sentence labels, not UUIDs",
     "Evidence.span_ordinal": "Increment when selected sentences cease to be adjacent in source sequence",
-    "TaskStatus.attempt_count": "Participant attempts only; exclude smoke"
+    "TaskStatus.attempt_count": "Participant attempts only; exclude smoke",
+    "People.role": "Current person profile role: participant or guide; null for unresolved legacy profiles. Historical SessionPeople/Speakers roles remain unchanged."
   },
   "closure_rules": [
     "Include all referenced codebook, prompt, configuration, source, speaker, session and research records",

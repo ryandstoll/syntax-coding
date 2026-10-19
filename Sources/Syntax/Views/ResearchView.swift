@@ -38,7 +38,7 @@ struct ResearchView: View {
                         Picker("Role", selection: $role) {
                             Text("All roles").tag("")
                             ForEach(directory.roles, id: \.self) { Text($0.capitalized).tag($0) }
-                            Text("Not specified").tag(ResearchDirectory.unspecified)
+                            Text("Needs role").tag(ResearchDirectory.unspecified)
                         }.labelsHidden().accessibilityLabel("Role").fixedSize()
                         Picker("Organization affiliation", selection: $organization) {
                             Text("All organizations").tag("")
@@ -82,7 +82,7 @@ struct ResearchView: View {
         let name = DesktopTableColumn(id: "name", title: "Name", width: 215, minimum: 160, value: { $0.title }, detail: { $0.string("directory_reference") })
         if isPerson {
             return [name,
-                DesktopTableColumn(id: "roles", title: "Role(s)", width: 150, minimum: 130, lines: 2, value: { $0.string("directory_role_lines") }),
+                DesktopTableColumn(id: "roles", title: "Role", width: 150, minimum: 130, lines: 2, value: { $0.string("directory_role_lines") }),
                 DesktopTableColumn(id: "organizations", title: "Organizations", width: 210, minimum: 155, lines: 2, value: { $0.string("directory_organizations").isEmpty ? "—" : $0.string("directory_organizations") }),
                 DesktopTableColumn(id: "projects", title: "Projects", width: 190, minimum: 145, lines: 2, value: { $0.string("directory_projects").isEmpty ? "—" : $0.string("directory_projects") })]
         }
@@ -98,6 +98,8 @@ struct ResearchRecordDetail:View {
     @EnvironmentObject var store:AppStore
     let record:Record
     let isPerson:Bool
+    @State private var savingRole=false
+    @State private var roleError:String?
     private var kind:String { isPerson ? "people":"organizations" }
     private var memberships:[Record] { store.snapshot.records(isPerson ? "project_people":"project_organizations").filter{$0.string(isPerson ? "person_id":"organization_id")==record.id} }
     private var affiliations:[Record] { store.snapshot.records("affiliations").filter{$0.string(isPerson ? "person_id":"organization_id")==record.id} }
@@ -114,6 +116,19 @@ struct ResearchRecordDetail:View {
     var body:some View {
         ScrollView { VStack(alignment:.leading,spacing:24) {
             Text(record.title).font(EighthClimeType.heading(22))
+            if isPerson {
+                PersonRoleField(role:Binding(get:{record.string("role")},set:{value in
+                    guard value != record.string("role") else { return }
+                    savingRole=true;roleError=nil
+                    Task {
+                        defer { savingRole=false }
+                        do { _=try await store.call("set_person_role",["id":record.id,"role":value]);await store.refresh() }
+                        catch { roleError=error.localizedDescription }
+                    }
+                })).disabled(savingRole)
+                if record.string("role").isEmpty { Text("Choose this person’s role. Existing session roles stay unchanged.").font(EighthClimeType.caption).foregroundStyle(.secondary) }
+                if let roleError { Text(roleError).foregroundStyle(EighthClimeTheme.danger) }
+            }
             Button(isPerson ? "Edit person…":"Edit organization…") { store.sheet=AppSheet(kind:.record(kind,record)) }
             ResearchSection(title:"Details") {
                 detail("Reference code",record.string("organization_code"))
@@ -129,7 +144,7 @@ struct ResearchRecordDetail:View {
                 ForEach(memberships) { row in
                     VStack(alignment:.leading,spacing:6) {
                         Text(store.projects.first{$0.id==row.string("project_id")}?.title ?? "Project").font(EighthClimeType.label())
-                        Text(row.string("role"))
+                        if !isPerson { Text(row.string("role")) }
                         detail("Project code",row.string("project_person_code"));detail("Cohort",row.string("cohort"))
                         dates(row,isPerson ? "enrolled_on":"starts_on",isPerson ? "withdrawn_on":"ends_on")
                         detail("Notes",row.string("notes"))

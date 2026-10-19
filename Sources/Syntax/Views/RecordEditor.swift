@@ -17,12 +17,13 @@ struct RecordEditor:View {
                 if ["project_people","affiliations"].contains(kind) { SelectRecord(label:"Person",rows:store.people,selection:$person,empty:"Choose person") }
                 if ["affiliations","project_organizations"].contains(kind) { SelectRecord(label:"Organization",rows:store.snapshot.records("organizations"),selection:$organization,empty:"Choose organization") }
                 if ["project_people","affiliations","project_organizations"].contains(kind) {
-                    Field(title:"Role",text:$role)
+                    if kind != "project_people" { Field(title:"Role",text:$role) }
                     if kind=="project_people" { Field(title:"Project person code",text:$code);Field(title:"Cohort (optional)",text:$cohort) }
                     HStack { Field(title:"Starts on (YYYY-MM-DD, optional)",text:$start);Field(title:"Ends on (optional)",text:$end) }
                     if kind=="affiliations" { Field(title:"Job title (optional)",text:$job);Field(title:"Department (optional)",text:$department) }
                 } else {
                     Field(title:kind=="people" ? "Display name or pseudonym":"Name",text:$name)
+                    if kind=="people" { PersonRoleField(role:$role) }
                     if kind != "people" { Field(title:"Reference code (automatic if blank)",text:$code) }
                     Field(title:"External reference (optional)",text:$reference)
                     if kind=="sessions" { SelectRecord(label:"Session type",rows:store.snapshot.records("session_types"),selection:$sessionType,empty:"Unknown session type");Field(title:"Session date (YYYY-MM-DD, optional)",text:$start);Field(title:"Session number (optional)",text:$sessionNumber) }
@@ -49,7 +50,7 @@ struct RecordEditor:View {
                     _=try await store.call(kind=="project_people" ? "link_project_person":"link_project_organization",params)
                 } else {
                     switch kind {
-                    case "people":fields["display_name"]=name
+                    case "people":fields["display_name"]=name;fields["role"]=role
                     case "projects":fields["name"]=name;fields["project_code"]=code;fields["description"]=notes
                     case "organizations":fields["name"]=name;fields["organization_code"]=code
                     case "sessions":fields["session_number"]=sessionNumber;fields["title"]=name;fields["session_code"]=code;fields["session_type_id"]=sessionType.isEmpty ? NSNull():sessionType as Any;fields["occurred_on"]=start.isEmpty ? NSNull():start as Any

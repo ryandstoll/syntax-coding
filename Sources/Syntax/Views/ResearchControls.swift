@@ -85,12 +85,23 @@ struct MembershipFields:View {
     var body:some View {
         VStack(alignment:.leading,spacing:12) {
             SelectRecord(label:"Project",rows:store.projects,selection:$draft.projectID,empty:"Choose project").disabled(draft.saved)
-            Field(title:ownerIsPerson ? "Project role (participant, guide, or another role)":"Project role (sponsor, employer, research partner, or another role)",text:$draft.role)
+            if !ownerIsPerson { Field(title:"Project role (sponsor, employer, research partner, or another role)",text:$draft.role) }
             if ownerIsPerson {
                 HStack { Field(title:"Project person code (automatic if blank)",text:$draft.code);Field(title:"Cohort (optional)",text:$draft.cohort) }
             }
             HStack { Field(title:ownerIsPerson ? "Enrolled on (YYYY-MM-DD, optional)":"Starts on (YYYY-MM-DD, optional)",text:$draft.start);Field(title:ownerIsPerson ? "Withdrawn on (YYYY-MM-DD, optional)":"Ends on (YYYY-MM-DD, optional)",text:$draft.end) }
             if ownerIsPerson { ResearchNotes(text:$draft.notes) }
+        }
+    }
+}
+
+struct PersonRoleField: View {
+    @Binding var role: String
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Role").font(EighthClimeType.label(12))
+            EighthClimeSegmentedControl("Person role", values: ["Participant", "Guide"], selection: Binding(get:{PersonRole.title(role)}, set:{role=$0.lowercased()}))
+                .frame(width: 260)
         }
     }
 }

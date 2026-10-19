@@ -25,7 +25,7 @@ struct RelationshipEditor:View {
         return researchSlots(store.snapshot.records("research_fields"),kind:kind,recordID:isAffiliation ? affiliation.id:membership.id,projects:projects,context:"Relationship")
     }
     var body:some View {
-        EighthClimeSheet(isAffiliation ? "Organization affiliation":"Project relationship",subtitle:"Edit roles, dates, and research information for this relationship.") {
+        EighthClimeSheet(isAffiliation ? "Organization affiliation":"Project relationship",subtitle:kind=="project_people" ? "Project membership, dates, and research information.":"Edit roles, dates, and research information for this relationship.") {
             ScrollView { VStack(alignment:.leading,spacing:24) {
                 ResearchSection(title:"Relationship details") {
                     if isAffiliation {

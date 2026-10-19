@@ -12,7 +12,7 @@ class Fixture:
         self.root=Path(root);self.repo=Repository(self.root/'Workspace.syntaxlibrary')
         self.project=research.save_record(self.repo,'projects',{'name':'Synthetic research','project_code':'SYN'})['id']
         self.person=research.save_record(self.repo,'people',{'display_name':'Synthetic participant'})['id']
-        self.guide=research.save_record(self.repo,'people',{'display_name':'Synthetic guide'})['id']
+        self.guide=research.save_record(self.repo,'people',{'display_name':'Synthetic guide','role':'guide'})['id']
         prompt='Master prompt version: EX-1-P1\nDimension ID: EX\nCodebook version: EX-1\nContext policy: preceding=1; following=0\n\nSynthetic test codebook.\ncode must be one of:\n- EXAMPLE\n\nSort assignments by:\n1. Their earliest supporting sentence.\n2. The code order listed above.\n3. Their remaining supporting sentence IDs in source order.\n'
         self.book=codebooks.save(self.repo,{'dimension_key':'EX','name':'Example dimension','codebook_version':'EX-1','prompt_version':'EX-1-P1','master_prompt':prompt,'codes':[{'key':'EXAMPLE','label':'Example','definition':'Synthetic transport fixture; no scientific coding.'}],'ordering':'source-code-remainder'})
         research.permit(self.repo,self.project,self.book['codebook_version_id'])

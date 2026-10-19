@@ -28,8 +28,8 @@ Coding descriptives show frequencies and outcomes within a chosen scope, with so
 | Record | Exact fields beyond identity/time fields | Relationship and use |
 |---|---|---|
 | Project | project_code, name, description, external_reference | One research project; required code/name. |
-| Person | display_name, external_reference, notes | One person across projects and sessions; pseudonyms supported; no legal name requirement. |
-| Project person | project, person, project_person_code, role, cohort, enrolled_on, withdrawn_on, notes | Many projects per person; roles participant/guide/researcher or user-defined; code unique within project/role. |
+| Person | display_name, role, external_reference, notes | One person across projects and sessions; pseudonyms supported; no legal name requirement. |
+| Project person | project, person, project_person_code, role, cohort, enrolled_on, withdrawn_on, notes | Many projects per person; project membership and project code; legacy role values retained for history only. Current Participant/Guide is edited on the person. Code remains unique within project/legacy role. |
 | Organization | organization_code, name, external_reference, organization_type, industry, location, notes | One persistent organization, without assuming it is an employer. |
 | Project organization | project, organization, role, starts_on, ends_on | Multiple organizations and multiple roles: sponsor, research partner, employer, or a custom role. |
 | Affiliation | person, organization, role, job_title, department, starts_on, ends_on, notes | Dated person–organization relationship; overlapping relationships allowed. |
@@ -298,3 +298,11 @@ Person and organization editors save identity, newly drafted counterparts, dated
 Library schema 2 is an additive migration from schema 1. Existing libraries receive a verified complete backup under Backups/Before-research-schema-2-* before migration. Engine/schema.sql is the schema-1 bootstrap; Engine/research_schema.sql is the schema-2 migration. Documentation/Contract/schema.sql represents the resulting reference schema.
 
 Export contract 1.1 adds research notes, organization details, stable project-person relationship IDs, ResearchFields, ResearchValues, and ResearchChoices. Numeric values have a numeric column; dates, text, and single choices have their own columns; canonical value_json retains the complete value. Multiple selections also have one ResearchChoices row per selected option. These are recorded data, not aggregates. Research-only packages can be exported library-wide or for a project before coding exists; coding packages include the applicable fields alongside their existing referenced metadata. Each export freezes metadata and never updates an earlier export.
+
+### Person roles (0.11.0)
+
+`people.role` is the current directory classification, restricted to `participant` or `guide`. It is available on creation, linked-person creation, full edit and directly in the person detail pane. Project membership no longer exposes an editable person-role field. Organization/project and affiliation roles keep their separate meanings. Directory roles and import person choices use the current person field; an existing selected source link remains available when revisiting a historical import. Changing a speaker role explicitly clears an incompatible person choice. Changing a person role does not rewrite project memberships, session membership, frozen speakers, prepared text, assessments or requests.
+
+Library schema 5 adds this field with a verified pre-migration backup. A single recognized historical role is carried forward; conflicting or absent roles remain null and show Choose role. New person forms default to Participant and permit only Participant/Guide. Existing project role values and stable membership IDs are preserved. Export contract 1.4 adds nullable People.role; historical SessionPeople.role and Speakers.role retain their original meanings.
+
+Replication emits schema-5 packets. Upgraded clients accept schema-4 history, normalize its absent person role only in memory, and retain original packet bytes/hashes. Earlier clients do not accept schema-5 packets; update every Mac sharing a library before editing it with 0.11.0. CloudKit record types and production container schema are unchanged. Release preparation must use --shared-library-change and verify a second-Mac pilot before marking this release complete.

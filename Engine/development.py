@@ -64,7 +64,7 @@ def seed(repo):
     if repo.one('SELECT id FROM projects LIMIT 1'):return # Explicit test libraries keep their existing fixtures.
     import research,codebooks,importing,planning,configurations
     project=research.save_record(repo,'projects',{'name':'Fictional study','project_code':'DEV'})['id']
-    guide=research.save_record(repo,'people',{'display_name':'Morgan — fictional guide'})['id']
+    guide=research.save_record(repo,'people',{'display_name':'Morgan — fictional guide','role':'guide'})['id']
     research.save_record(repo,'organizations',{'name':'Fictional Research Cooperative'})
     prompts=[]
     for dim,name in [('EX','Example choices'),('REF','Example reflection')]:

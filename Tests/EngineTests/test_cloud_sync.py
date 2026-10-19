@@ -20,6 +20,12 @@ class CloudSyncTests(unittest.TestCase):
                 target=sync.directory(b)/'Blobs'/blob['id'];atomic(target,Path(blob['path']).read_bytes())
             path=sync.directory(b)/('Incoming-'+p['id']+'.json');atomic(path,Path(p['path']).read_bytes());sync.receive(b,path)
         return packets
+    def test_person_role_edit_replicates_without_changing_session_roles(self):
+        old=self.b.rows('SELECT * FROM session_people')
+        research.set_person_role(self.a,{'id':self.f.person,'role':'guide'});self.deliver(self.a,self.b)
+        self.assertEqual(self.b.one('SELECT role FROM people WHERE id=?',(self.f.person,))['role'],'guide')
+        self.assertEqual(self.b.rows('SELECT * FROM session_people'),old)
+        self.assertTrue(library_storage.verify(self.b.root)['ok'])
     def test_initial_library_exact_text_and_no_credentials(self):
         for table in ['people','projects','sentences','blocks','prompt_versions','preparations']:
             self.assertEqual(sorted(map(canonical,self.a.rows('SELECT * FROM '+table))),sorted(map(canonical,self.b.rows('SELECT * FROM '+table))))

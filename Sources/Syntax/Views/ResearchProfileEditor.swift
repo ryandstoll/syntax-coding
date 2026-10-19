@@ -9,6 +9,7 @@ struct ResearchProfileEditor:View {
     @State private var ownerID=UUID().uuidString
     @State private var name=""
     @State private var reference=""
+    @State private var role="participant"
     @State private var code=""
     @State private var notes=""
     @State private var organizationType=""
@@ -49,6 +50,7 @@ struct ResearchProfileEditor:View {
                 VStack(alignment:.leading,spacing:24) {
                     ResearchSection(title:isPerson ? "Identity":"Organization details") {
                         Field(title:isPerson ? "Display name or pseudonym":"Organization name",text:$name)
+                        if isPerson { PersonRoleField(role:$role) }
                         if !isPerson { Field(title:"Reference code (automatic if blank)",text:$code) }
                         Field(title:"External reference (optional)",text:$reference)
                         if !isPerson {
@@ -69,7 +71,7 @@ struct ResearchProfileEditor:View {
                         Button(isPerson ? "Add organization affiliation":"Add affiliated person") { affiliations.append(AffiliationDraft()) }
                     }
                     ResearchSection(title:"Project relationships") {
-                        if memberships.isEmpty { Text("Add the projects this \(noun) belongs to. Project roles and codes are separate from organization affiliations.").foregroundStyle(.secondary) }
+                        if memberships.isEmpty { Text("Add the projects this \(noun) belongs to. Project membership and codes are separate from organization affiliations.").foregroundStyle(.secondary) }
                         ForEach($memberships) { $membership in
                             MembershipFields(draft:$membership,ownerIsPerson:isPerson)
                             if !membership.saved { Button("Remove unsaved project relationship") { memberships.removeAll{$0.id==membership.id} }.buttonStyle(.plain) }
@@ -90,7 +92,7 @@ struct ResearchProfileEditor:View {
             Spacer()
             Button("Cancel") { dismiss() }.disabled(saving)
             Button(saving ? "Saving…":"Save "+noun) { save() }
-                .buttonStyle(EighthClimeButtonStyle(.primary)).disabled(saving || name.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)
+                .buttonStyle(EighthClimeButtonStyle(.primary)).disabled(saving || name.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty || (isPerson && !PersonRole.values.contains(role)))
         }
         .frame(width:860,height:760).onAppear{fill()}
         .sheet(isPresented:$creatingCounterpart) {
@@ -106,7 +108,7 @@ struct ResearchProfileEditor:View {
         guard !loaded else { return };loaded=true
         inputs=ResearchValueInput.load(store.snapshot.records("research_values"))
         guard let record else { return }
-        ownerID=record.id;name=record.title;reference=record.string("external_reference");notes=record.string("notes")
+        role=record.string("role");ownerID=record.id;name=record.title;reference=record.string("external_reference");notes=record.string("notes")
         code=record.string("organization_code");organizationType=record.string("organization_type");industry=record.string("industry");location=record.string("location")
         affiliations=store.snapshot.records("affiliations").filter{$0.string(isPerson ? "person_id":"organization_id")==ownerID}.map(AffiliationDraft.init)
         memberships=store.snapshot.records(isPerson ? "project_people":"project_organizations").filter{$0.string(isPerson ? "person_id":"organization_id")==ownerID}.map{MembershipDraft($0,organization:!isPerson)}
@@ -114,7 +116,7 @@ struct ResearchProfileEditor:View {
     private func save() {
         var fields:[String:Any]=["external_reference":reference,"notes":notes]
         if let record { fields["id"]=record.id }
-        if isPerson { fields["display_name"]=name }
+        if isPerson { fields["display_name"]=name;fields["role"]=role }
         else { fields.merge(["name":name,"organization_code":code,"organization_type":organizationType,"industry":industry,"location":location]){_,new in new} }
         do {
             let values=try slots.map{try $0.payload(inputs)}
@@ -141,6 +143,7 @@ struct RelatedResearchEditor:View {
         EighthClimeSheet(kind=="people" ? "New linked person":"New linked organization",subtitle:"This draft saves together with the main record.") {
             ScrollView { VStack(alignment:.leading,spacing:16) {
                 Field(title:kind=="people" ? "Display name or pseudonym":"Organization name",text:$draft.name)
+                if kind=="people" { PersonRoleField(role:$draft.role) }
                 Field(title:"External reference (optional)",text:$draft.reference)
                 if kind=="organizations" {
                     Field(title:"Organization type (optional)",text:$draft.organizationType)

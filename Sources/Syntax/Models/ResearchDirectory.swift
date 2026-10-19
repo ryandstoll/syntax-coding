@@ -1,7 +1,6 @@
 import Foundation
 
-/// Read-only directory summaries. Roles belong to project/session relationships,
-/// so a person may have several; a project filter scopes their displayed roles.
+/// Current person roles are independent of historical project/session relationships.
 struct ResearchDirectory {
     static let unspecified = "__unspecified__"
     let people: [Record]
@@ -22,13 +21,12 @@ struct ResearchDirectory {
             let sessions = sessionPeople[person.id] ?? []
             let affiliations = personAffiliations[person.id] ?? []
             let projectIDs = Set(links.map { $0.string("project_id") } + sessions.flatMap { (sessionProjects[$0.string("session_id")] ?? []).map { $0.string("project_id") } })
-            let scopedLinks = links.filter { projectID.isEmpty || $0.string("project_id") == projectID }
-            let scopedSessions = sessions.filter { projectID.isEmpty || (sessionProjects[$0.string("session_id")] ?? []).contains { $0.string("project_id") == projectID } }
-            let roles = Self.unique((scopedLinks + scopedSessions).map { Self.normalized($0.string("role")) })
+            let role = person.string("role")
+            let roles = PersonRole.values.contains(role) ? [role] : []
             var values = person.values
             values["directory_roles"] = roles
-            values["directory_role_text"] = roles.isEmpty ? "Not specified" : roles.map { $0.capitalized }.joined(separator: ", ")
-            values["directory_role_lines"] = roles.isEmpty ? "Not specified" : roles.map { $0.capitalized }.joined(separator: "\n")
+            values["directory_role_text"] = roles.isEmpty ? "Choose role" : roles.map { $0.capitalized }.joined(separator: ", ")
+            values["directory_role_lines"] = roles.isEmpty ? "Choose role" : roles.map { $0.capitalized }.joined(separator: "\n")
             values["directory_project_ids"] = projectIDs.sorted()
             values["directory_projects"] = projectNames(projectIDs.sorted())
             values["directory_organization_ids"] = Set(affiliations.map { $0.string("organization_id") }).sorted()
@@ -49,7 +47,7 @@ struct ResearchDirectory {
             values["directory_search"] = ([organization.title, organization.string("organization_code"), organization.string("external_reference"), organization.string("organization_type"), organization.string("industry"), organization.string("location"), organization.string("notes"), projectNames(projectIDs.sorted())] + links.map { $0.string("role") }).joined(separator: " ")
             return Record(values)
         }
-        roles = Self.unique(["participant", "guide"] + (snapshot.records("project_people") + snapshot.records("session_people")).map { Self.normalized($0.string("role")) })
+        roles = PersonRole.values
         types = Self.unique(organizations.map { $0.string("directory_type") })
     }
 
