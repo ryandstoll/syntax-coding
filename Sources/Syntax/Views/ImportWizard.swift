@@ -1,43 +1,64 @@
 import AppKit
 import SwiftUI
 import EighthClimeDesign
-struct ImportDraft:Identifiable {
-    var id=UUID();var path:String;var preview:Record;var title:String;var sessionType="";var date="";var existingTranscript="";var sessionID=""
-    var roles:[String:String]=[:];var people:[String:String]=[:]
-    var projectID="";var sessionNumber="";var externalReference="";var updateDetails=false
-}
 struct ImportWizard:View {
     @EnvironmentObject var store:AppStore
     @Environment(\.dismiss) var dismiss
     @State private var drafts:[ImportDraft]=[]
     @State private var selected=0
     @State private var project=""
-    @State private var localError:String?
+    @State private var batchStatus:String?
     @State private var working=false
     @State private var progress=""
     @State private var childKind:String?
     @State private var continueToRun=true
+    @State private var preparedIDs=Set<String>()
+    private var readyDrafts:[ImportDraft] { drafts.filter(\.ready) }
+    private var canImport:Bool { !readyDrafts.isEmpty && readyDrafts.allSatisfy { $0.confirmed && !(($0.projectID.isEmpty ? project:$0.projectID).isEmpty) } && !working }
     var body:some View {
         EighthClimeSheet("Import transcripts",subtitle:"Confirm each transcript’s research details. Syntax prepares the source internally.") {
             VStack(alignment:.leading,spacing:16) {
                 HStack { SelectRecord(label:"Research project",rows:store.projects,selection:$project,empty:"Choose research project");Button("New project…") { childKind="projects" };Spacer();Button("Add files or folders…") { choose() } }
-                if drafts.isEmpty { EmptyPage(title:"Choose transcripts to import",message:"Select a Verbatim Syntax handoff, portable project, JSON or research-text export, or verified prepared folder.",action:"Choose transcripts…",perform:choose) }
+                if drafts.isEmpty { EmptyPage(title:"Choose transcripts to import",message:"Select a Verbatim Syntax handoff, portable project, JSON or speaker-labeled text transcript, or verified prepared folder.",action:"Choose transcripts…",perform:choose) }
                 else {
                     HSplitView {
-                        DesktopRecordList(rows:drafts,selection:Binding<UUID?>(get:{drafts.indices.contains(selected) ? drafts[selected].id:nil},set:{id in if let i=drafts.firstIndex(where:{$0.id==id}) { selected=i } })) { draft,isSelected in VStack(alignment:.leading,spacing:4) { Text(draft.preview.string("title")).lineLimit(2);Text("\(draft.preview.int("passage_count")) passages").font(EighthClimeType.caption).foregroundStyle(isSelected ? EighthClimeTheme.onSelection.opacity(0.75):EighthClimeTheme.secondary) }.padding(.vertical,8) }.frame(width:230)
-                        ScrollView { if drafts.indices.contains(selected) { transcriptFields(selected) } }.frame(minWidth:460)
+                        DesktopRecordList(rows:drafts,selection:Binding<UUID?>(get:{drafts.indices.contains(selected) ? drafts[selected].id:nil},set:{id in if let i=drafts.firstIndex(where:{$0.id==id}) { selected=i } })) { draft,isSelected in VStack(alignment:.leading,spacing:4) { Text(draft.title).lineLimit(2);Text(draft.status).font(EighthClimeType.caption).foregroundStyle(isSelected ? EighthClimeTheme.onSelection.opacity(0.75):EighthClimeTheme.secondary) }.padding(.vertical,8) }.frame(width:230)
+                        ScrollView { if drafts.indices.contains(selected) { selectedTranscript(selected) } }.frame(minWidth:460)
                     }
                 }
+                if drafts.contains(where: { $0.issue != nil || $0.needsRecheck }) {
+                    Text("Files needing attention remain here. You can import the ready transcripts separately.").font(EighthClimeType.caption).foregroundStyle(.secondary)
+                }
                 if !progress.isEmpty { HStack { ProgressView().controlSize(.small);Text(progress) } }
-                if let localError { Text(localError).foregroundStyle(EighthClimeTheme.danger).textSelection(.enabled) }
-            }.padding(24)
-        } footer:{Toggle("Set up coding after import",isOn:$continueToRun).toggleStyle(.checkbox);Spacer();Button("Cancel") { dismiss() }.disabled(working);Button(working ? "Preparing…":"Import & prepare") { prepare() }.buttonStyle(EighthClimeButtonStyle(.primary)).disabled(drafts.isEmpty || (project.isEmpty && drafts.contains(where:{$0.projectID.isEmpty})) || working)}
+                if let batchStatus { Text(batchStatus).foregroundStyle(.secondary).textSelection(.enabled) }
+            }.padding(24).disabled(working)
+        } footer:{Toggle("Set up coding after import",isOn:$continueToRun).toggleStyle(.checkbox);Spacer();Button(preparedIDs.isEmpty ? "Cancel":"Done") { if preparedIDs.isEmpty { dismiss() } else { finishImport() } }.disabled(working);Button(working ? "Preparing…":preparedIDs.isEmpty ? "Import & prepare":"Import ready files") { prepare() }.buttonStyle(EighthClimeButtonStyle(.primary)).disabled(!canImport)}
         .task { await loadPending() }
         .onChange(of:store.pendingImportPaths) { _,paths in if !paths.isEmpty && !working { Task { await loadPending() } } }
         .frame(width:1000,height:740).onAppear { project=store.projectFilter.isEmpty ? store.projects.first?.id ?? "":store.projectFilter }
         .sheet(isPresented:Binding(get:{childKind != nil},set:{if !$0 { childKind=nil }})) {
             if childKind=="people" || childKind=="organizations" { ResearchProfileEditor(kind:childKind ?? "people",record:nil) }
             else { RecordEditor(kind:childKind ?? "projects",record:nil) }
+        }
+    }
+    @ViewBuilder func selectedTranscript(_ index:Int)->some View {
+        if drafts[index].imported {
+            VStack(alignment:.leading,spacing:12) { Text(drafts[index].title).font(EighthClimeType.heading(19));Text("Imported and prepared. This file will not be imported again when you retry the remaining files.") }.padding(18)
+        } else {
+            VStack(alignment:.leading,spacing:16) {
+                if let issue=drafts[index].issue {
+                    Text("Needs attention").font(EighthClimeType.heading(19))
+                    Text(issue).foregroundStyle(EighthClimeTheme.danger).textSelection(.enabled)
+                }
+                if drafts[index].isText {
+                    ImportTextOptions(format:$drafts[index].textFormat,labels:$drafts[index].speakerLabels,needsRecheck:drafts[index].needsRecheck,working:working) {
+                        Task { await recheck(index) }
+                    }
+                } else if drafts[index].issue != nil {
+                    Button("Recheck transcript") { Task { await recheck(index) } }.disabled(working)
+                }
+                if drafts[index].issue == nil && !drafts[index].needsRecheck { transcriptFields(index) }
+            }.padding(18)
         }
     }
     func transcriptFields(_ index:Int)->some View {
@@ -76,8 +97,10 @@ struct ImportWizard:View {
                 EighthClimeRule();Text("Source metadata").font(EighthClimeType.label(16))
                 ForEach(drafts[index].preview.object("metadata").values.keys.filter { !($0.hasPrefix("speaker:")) }.sorted(),id:\.self) { key in Text(metadataLabel(key)+": "+String(describing:drafts[index].preview.object("metadata").values[key] ?? "" )).foregroundStyle(.secondary) }
             }
-            EighthClimeRule();Text("Source preview").font(EighthClimeType.label(16))
-            ForEach(Array(drafts[index].preview.records("sample").enumerated()),id:\.offset) { _,sample in Text(drafts[index].preview.records("speakers").first(where: { $0.id == sample.string("speaker") })?.string("label") ?? sample.string("speaker")).font(EighthClimeType.caption).foregroundStyle(.secondary);Text(sample.string("text")).textSelection(.enabled) }
+            EighthClimeRule()
+            Toggle("I checked the detected speakers and turns",isOn:$drafts[index].confirmed).toggleStyle(.checkbox)
+            ImportSourcePreview(preview:drafts[index].preview)
+
         }.padding(18)
     }
     func metadataLabel(_ key:String)->String {
@@ -103,47 +126,81 @@ struct ImportWizard:View {
         while !store.pendingImportPaths.isEmpty {
             let path=store.pendingImportPaths.removeFirst()
             guard !drafts.contains(where:{$0.path==path}) else { continue }
-            do {
-                let preview=try await store.call("inspect_import",["path":path]);var draft=ImportDraft(path:path,preview:preview,title:preview.string("title"))
-                let suggestions=preview.object("research_suggestions")
-                draft.existingTranscript=preview.object("existing_transcript").id
-                draft.sessionID=preview.object("existing_transcript").string("session_id")
-                if draft.sessionID.isEmpty { draft.sessionID=suggestions.string("session_id") }
-                draft.projectID=suggestions.string("project_id")
-                draft.date=suggestions.string("occurred_on");draft.sessionType=suggestions.string("session_type_id");draft.sessionNumber=suggestions.string("session_number");draft.externalReference=suggestions.string("external_reference")
-                if let session=store.snapshot.records("sessions").first(where:{$0.id==draft.sessionID}) { draft.title=session.title;draft.sessionType=session.string("session_type_id");draft.date=session.string("occurred_on");draft.sessionNumber=session.string("session_number");draft.externalReference=session.string("external_reference") }
-                for speaker in preview.records("speakers") {
-                    let previous=preview.records("existing_speakers").first{$0.string("source_speaker_id")==speaker.id}
-                    draft.roles[speaker.id]=speaker.string("role")
-                    if let previous,!previous.string("person_id").isEmpty { draft.people[speaker.id]=previous.string("person_id") }
-                    else if let person=suggestions.object("people").values[speaker.id] as? String { draft.people[speaker.id]=person }
-                    else if preview.string("format") != "verbatim-handoff-v1" { let matches=store.people.filter{$0.title.caseInsensitiveCompare(speaker.string("label")) == .orderedSame};if matches.count==1 { draft.people[speaker.id]=matches[0].id } }
-                }
-                drafts.append(draft)
-            } catch { localError=error.localizedDescription }
+            drafts.append(ImportDraft(path:path,preview:Record(),title:URL(fileURLWithPath:path).deletingPathExtension().lastPathComponent))
+            await inspectDraft(drafts.count-1)
         }
     }
+    func recheck(_ index:Int) async {
+        guard !working,!drafts[index].imported else { return }
+        working=true;defer { working=false }
+        await inspectDraft(index)
+    }
+    func inspectDraft(_ index:Int) async {
+        let path=drafts[index].path
+        drafts[index].confirmed=false
+        do {
+            var params:[String:Any]=["path":path]
+            if drafts[index].isText { params["text_options"]=drafts[index].textOptions }
+            let preview=try await store.call("inspect_import",params)
+            var draft=drafts[index];if draft.preview.values.isEmpty { draft.title=preview.string("title") };draft.preview=preview;draft.issue=nil
+            draft.appliedFormat=draft.textFormat;draft.appliedLabels=draft.speakerLabels
+            let suggestions=preview.object("research_suggestions")
+            draft.existingTranscript=preview.object("existing_transcript").id
+            draft.sessionID=preview.object("existing_transcript").string("session_id")
+            if draft.sessionID.isEmpty { draft.sessionID=suggestions.string("session_id") }
+            if draft.projectID.isEmpty { draft.projectID=suggestions.string("project_id") }
+            if draft.date.isEmpty { draft.date=suggestions.string("occurred_on") }
+            if draft.sessionType.isEmpty { draft.sessionType=suggestions.string("session_type_id") }
+            if draft.sessionNumber.isEmpty { draft.sessionNumber=suggestions.string("session_number") }
+            if draft.externalReference.isEmpty { draft.externalReference=suggestions.string("external_reference") }
+            if let session=store.snapshot.records("sessions").first(where:{$0.id==draft.sessionID}) { draft.title=session.title;draft.sessionType=session.string("session_type_id");draft.date=session.string("occurred_on");draft.sessionNumber=session.string("session_number");draft.externalReference=session.string("external_reference") }
+            for speaker in preview.records("speakers") {
+                let previous=preview.records("existing_speakers").first{$0.string("source_speaker_id")==speaker.id}
+                if draft.roles[speaker.id]==nil { draft.roles[speaker.id]=speaker.string("role") }
+                if let previous,!previous.string("person_id").isEmpty { draft.people[speaker.id]=previous.string("person_id") }
+                else if let person=suggestions.object("people").values[speaker.id] as? String { draft.people[speaker.id]=person }
+                else if draft.people[speaker.id]==nil && preview.string("format") != "verbatim-handoff-v1" { let matches=store.people.filter{$0.title.caseInsensitiveCompare(speaker.string("label")) == .orderedSame};if matches.count==1 { draft.people[speaker.id]=matches[0].id } }
+            }
+            drafts[index]=draft
+        } catch { drafts[index].issue=diagnostic(error,path:path) }
+    }
+    func diagnostic(_ error:Error,path:String)->String {
+        let message=error.localizedDescription
+        let name=URL(fileURLWithPath:path).lastPathComponent
+        return message.contains(name) ? message : name+"\n"+message
+    }
+    func finishImport() {
+        store.projectFilter=project;store.initialPreparations=preparedIDs;store.pendingRunSetup=continueToRun;store.route = .transcripts;dismiss()
+    }
     func prepare() {
-        working=true;localError=nil
+        working=true;batchStatus=nil
+        let eligible=drafts.indices.filter { drafts[$0].ready && drafts[$0].confirmed }
         Task {
             defer { working=false;progress="" }
-            var prepared=Set<String>()
-            do {
-                for (i,draft) in drafts.enumerated() {
-                    progress="Preparing \(i+1) of \(drafts.count) · \(draft.title)"
+            for (number,index) in eligible.enumerated() {
+                let draft=drafts[index]
+                progress="Preparing \(number+1) of \(eligible.count) · \(draft.title)"
+                do {
                     var speakers:[String:Any]=[:]
                     for sp in draft.preview.records("speakers") {
                         var value:[String:Any]=["role":draft.roles[sp.id] ?? sp.string("role")]
                         if let person=draft.people[sp.id],!person.isEmpty { value["person_id"]=person }
                         speakers[sp.id]=value
                     }
-                    var params:[String:Any]=["path":draft.path,"project_id":draft.projectID.isEmpty ? project:draft.projectID,"session_title":draft.title,"session_type_id":draft.sessionType,"occurred_on":draft.date,"session_number":draft.sessionNumber,"external_reference":draft.externalReference,"update_session_details":draft.updateDetails,"speakers":speakers,"confirmed_content":true]
+                    var params:[String:Any]=["path":draft.path,"project_id":draft.projectID.isEmpty ? project:draft.projectID,"session_title":draft.title,"session_type_id":draft.sessionType,"occurred_on":draft.date,"session_number":draft.sessionNumber,"external_reference":draft.externalReference,"update_session_details":draft.updateDetails,"speakers":speakers,"confirmed_content":true,"preview_sha256":draft.preview.string("preview_sha256")]
+                    if draft.isText { params["text_options"]=draft.textOptions }
                     if !draft.sessionID.isEmpty { params["session_id"]=draft.sessionID }
                     if !draft.existingTranscript.isEmpty { params["existing_transcript_id"]=draft.existingTranscript }
-                    let result=try await store.call("import_transcript",params);prepared.insert(result.string("preparation_id"))
-                }
-                await store.refresh();store.projectFilter=project;store.initialPreparations=prepared;store.pendingRunSetup=continueToRun;store.route = .transcripts;dismiss()
-            } catch { localError="Some earlier imports may have completed. "+error.localizedDescription;await store.refresh() }
+                    let result=try await store.call("import_transcript",params);preparedIDs.insert(result.string("preparation_id"));drafts[index].imported=true
+                } catch { drafts[index].issue=diagnostic(error,path:draft.path);drafts[index].confirmed=false }
+            }
+            await store.refresh()
+            if drafts.allSatisfy(\.imported) {
+                finishImport()
+            } else {
+                batchStatus="\(drafts.filter(\.imported).count) transcripts imported."
+                if let next=drafts.firstIndex(where:{ !$0.imported }) { selected=next }
+            }
         }
     }
 }

@@ -142,7 +142,7 @@ class Application:
         elif method=='save_profile':result=research.save_profile(r,p)
         elif method=='save_relationship':result=research.save_relationship(r,p)
         elif method=='save_research_field':result=research.save_field(r,p)
-        elif method=='inspect_import':return importing.preview(r,p['path'])
+        elif method=='inspect_import':return importing.preview(r,p['path'],p.get('text_options'))
         elif method=='import_transcript':result=importing.import_transcript(r,p)
         elif method=='codebook_inspect':return codebooks.inspect_prompt(Path(p['path']).read_bytes().decode('utf-8'))
         elif method=='codebook_bundled':

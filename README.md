@@ -32,6 +32,12 @@ Projects can involve multiple organizations, and people can participate in multi
 
 **Settings → Configurations** stores reusable combinations of codebooks and execution settings. Changes create new configuration versions; existing runs keep the settings with which they were created.
 
+## Importing text transcripts
+
+Import speaker-labeled `.txt` or `.md` files directly, including transcripts cleaned outside Verbatim. Syntax accepts common timestamped headings and `Speaker: speech` layouts. Indentation around an optional metadata header and ordinary blank-line differences do not block import.
+
+Review the detected speakers and turn preview, map participant speakers to people, and confirm the preview before preparing. For names on separate lines without timestamps, enter the speaker labels in Text format and recheck. Every parsed turn is available in the preview with source line numbers. A problem identifies its file, line and corrective action. In a batch, files needing attention stay available for retry while ready files can import separately.
+
 ## Understanding coding results
 
 An **assessment** evaluates one focal response block for one dimension. It records one of three outcomes: **Codes Assigned**, **No Applicable Code** or **Insufficient Evidence**.
