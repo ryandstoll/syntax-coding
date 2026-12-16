@@ -6,7 +6,6 @@ struct LibraryEntry: Codable, Identifiable {
     var name: String
     var kind: String? = nil
     var icon:String { Self.icon(for:kind) }
-    var kindLabel:String { Self.label(for:kind) }
     static func icon(for kind:String?)->String { kind=="shared" ? "person.2" : kind=="personal" ? "person.crop.circle" : "externaldrive" }
     static func label(for kind:String?)->String { kind=="shared" ? "Shared library" : kind=="personal" ? "Only you" : kind=="local" ? "On this Mac" : "Saved library" }
 }

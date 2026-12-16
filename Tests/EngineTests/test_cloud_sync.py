@@ -77,7 +77,7 @@ class CloudSyncTests(unittest.TestCase):
         self.assertFalse(sync.allowed_file('Runs/../Research.sqlite'));self.assertFalse(sync.allowed_file('Device Identity.json'))
     def test_invalid_immutable_change_and_focal_span_rejected(self):
         op={'id':'00000000-0000-0000-0000-000000000001','table':'sentences','key':sync.row_key(self.a,'sentences',self.a.one('SELECT * FROM sentences')),'value':None,'parents':[]}
-        with self.assertRaisesRegex(ValueError,'cannot be removed'):sync.check_operation(self.a,op,self.a.device['id'])
+        with self.assertRaisesRegex(ValueError,'cannot be removed'):sync.check_operation(self.a,op)
     def test_local_event_sequences_are_remapped_without_loss(self):
         self.a.event('from_a');self.b.event('from_b');self.deliver(self.a,self.b);self.deliver(self.b,self.a);self.deliver(self.a,self.b)
         for r in [self.a,self.b]:
@@ -87,8 +87,15 @@ class CloudSyncTests(unittest.TestCase):
         async def transport(text,task,key):
             return {'raw':canonical(self.f.response(task)) if task else text.split('\n',1)[1],'session_id':__import__('common').uid(),'usage':{'input_tokens':100,'cached_input_tokens':20,'output_tokens':12,'reasoning_tokens':5}}
         asyncio.run(Runner(self.a,transport=transport).work(self.a.one('SELECT * FROM runs WHERE id=?',(rid,))))
-        self.deliver(self.a,self.b)
-        self.assertTrue(library_storage.verify(self.b.root)['ok'])
+        from unittest.mock import patch
+        expected=[row['id'] for row in self.a.rows("SELECT id FROM assessments WHERE origin='model'")]
+        self.assertEqual(len(expected),4)
+        with patch.object(results,'assessment_data',wraps=results.assessment_data) as reads:
+            self.deliver(self.a,self.b)
+            self.assertCountEqual([call.args[1] for call in reads.call_args_list],expected)
+            reads.reset_mock()
+            self.assertTrue(library_storage.verify(self.b.root)['ok'])
+            self.assertCountEqual([call.args[1] for call in reads.call_args_list],expected)
         self.assertEqual(self.a.rows('SELECT * FROM attempts ORDER BY id'),self.b.rows('SELECT * FROM attempts ORDER BY id'))
         self.assertEqual(self.a.rows('SELECT * FROM assessments ORDER BY id'),self.b.rows('SELECT * FROM assessments ORDER BY id'))
         source=self.a.root/'Runs'/rid/'Run Manifest.json';self.assertEqual(source.read_bytes(),(self.b.root/source.relative_to(self.a.root)).read_bytes())

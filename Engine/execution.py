@@ -7,7 +7,7 @@ import sync_identity
 from planning import task_data
 from validation import validate
 from coding_contract import LEGACY,CURRENT,schema_contract,working_directory
-from results import accept,select_first
+from results import accept_response,assessment_data,assessment_payload,select_first,validate_response
 ROOT=Path(__file__).resolve().parent
 # All keys are checked by the installed CLI; no sandbox/required rule bypass.
 OVERRIDES={'approval_policy':'never','forced_login_method':'chatgpt','model_provider':'openai','web_search':'disabled','memories.use_memories':False,'memories.generate_memories':False,'project_doc_max_bytes':0,'features.shell_tool':False,'features.unified_exec':False,'features.view_image':False,'features.apps':False,'features.plugins':False,'features.multi_agent':False,'features.multi_agent_v2':False,'features.skill_search':False,'features.skip_host_skill_discovery':True,'features.unbounded_connection_retries':False}
@@ -77,18 +77,18 @@ class Runner:
         # Revalidate every saved success; never recode a missing/changed success silently.
         for a in r.rows("SELECT a.* FROM attempts a WHERE a.run_id=? AND a.kind='participant' AND a.state='valid'",(run_id,)):
             data=task_data(r,a['task_id']);raw=r.read_asset(a['raw_response_asset_id']).decode('utf-8')
-            validate(raw,data['expected'],data['sentences'],[c['code_key'] for c in data['codes']],json.loads(data['assignment_order_json'])['rule'])
+            validate_response(data,raw)
     def accept_final(self,task_id,attempt_id,text):
-        d=task_data(self.repo,task_id);obj=validate(text,d['expected'],d['sentences'],[c['code_key'] for c in d['codes']],json.loads(d['assignment_order_json'])['rule'])
         existing=self.repo.one('SELECT id FROM assessments WHERE attempt_id=? AND task_id=?',(attempt_id,task_id))
         if existing:
             # Recovery may find an assessment committed before its completion log.
             # It must not insert it again or replace a later manual selection.
-            from results import detail
-            saved=detail(self.repo,existing['id']);original=saved['task']['expected']|{'outcome':saved['assessment']['outcome'],'assignments':[{'code':x['code_key'],'source_sentence_ids':[s['sentence_label'] for s in x['sentences']]} for x in saved['assignments']]}
+            saved=assessment_data(self.repo,existing['id'])
+            original=assessment_payload(saved)
+            obj=validate_response(saved['task'],text)
             require(canonical(original)==canonical(obj),'Saved assessment differs from the original final response.')
             self.repo.db.execute("UPDATE tasks SET status='Valid',status_reason=NULL WHERE id=?",(task_id,));self.repo.db.commit();return existing['id']
-        return accept(self.repo,task_id,obj,attempt_id)
+        return accept_response(self.repo,task_id,text,attempt_id)
     async def invocation(self,run,task=None,smoke_key=None,schema=None,smoke_text=None):
         r=self.repo;aid=uid();number=(r.one('SELECT count(*) n FROM attempts WHERE task_id=?',(task['id'],))['n']+1) if task else 1
         rel=Path('Runs')/run['id']/('Attempts' if task else 'Smoke Tests')/aid;directory=r.root/rel;directory.mkdir(parents=True)
@@ -318,11 +318,13 @@ class Runner:
             select_first(r,run['id']);consolidation_start=now();clock=time.monotonic();self.write_results(run['id']);atomic(r.root/'Runs'/run['id']/'Consolidation.json',canonical({'started_at':consolidation_start,'finished_at':now(),'elapsed_seconds':time.monotonic()-clock}))
         self.progress(run['id']);self.notify()
     def write_results(self,run_id):
-        from results import detail
         r=self.repo
         for target in r.rows('SELECT * FROM run_targets WHERE run_id=? ORDER BY sequence',(run_id,)):
             records=[];index=[]
             rows=r.rows('SELECT a.id,t.id task_id FROM assessments a JOIN tasks t ON t.id=a.task_id WHERE t.run_target_id=? AND a.origin=\'model\' ORDER BY t.input_order',(target['id'],))
             for row in rows:
-                d=detail(r,row['id']);t=d['task'];obj=t['expected']|{'outcome':d['assessment']['outcome'],'assignments':[{'code':a['code_key'],'source_sentence_ids':[s['sentence_label'] for s in a['sentences']]} for a in d['assignments']]};records.append(canonical(obj));index.append(canonical({'line':len(records),'assessment_id':row['id'],'task_id':row['task_id'],'run_target_id':target['id'],'run_id':run_id,'transcript_id':t['source_transcript_id'],'focal_block_id':t['block_label'],'coding_contract':t['coding_contract']}))
+                data=assessment_data(r,row['id'])
+                t=data['task']
+                records.append(canonical(assessment_payload(data)))
+                index.append(canonical({'line':len(records),'assessment_id':row['id'],'task_id':row['task_id'],'run_target_id':target['id'],'run_id':run_id,'transcript_id':t['source_transcript_id'],'focal_block_id':t['block_label'],'coding_contract':t['coding_contract']}))
             directory=r.root/'Runs'/run_id/'Targets'/target['id'];atomic(directory/'Results.jsonl','\n'.join(records)+('\n' if records else ''));atomic(directory/'Result Index.jsonl','\n'.join(index)+('\n' if index else ''))

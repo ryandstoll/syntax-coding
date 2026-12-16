@@ -59,22 +59,17 @@ def verify(root,check_manifest=False):
         for a in r.rows('SELECT * FROM assets'):r.read_asset(a['id'])
         for s in r.rows('SELECT s.*,b.full_text block_text FROM sentences s JOIN blocks b ON b.id=s.block_id'):
             require(s['block_text'][s['start_character']:s['end_character']]==s['full_text'],'Invalid sentence span: '+s['id'])
-        # Revalidate original successes, retaining later manual revisions separately.
-        from planning import task_data
-        from validation import validate
-        from results import detail
-        for a in r.rows("SELECT * FROM attempts WHERE kind='participant' AND state='valid'"):
-            require(a['raw_response_asset_id'],'Valid attempt has no original response: '+a['id'])
-            t=task_data(r,a['task_id']);obj=validate(r.read_asset(a['raw_response_asset_id']).decode('utf-8'),t['expected'],t['sentences'],[c['code_key'] for c in t['codes']],json.loads(t['assignment_order_json'] or '{"rule":"returned"}')['rule'])
-            saved=r.one('SELECT id FROM assessments WHERE attempt_id=? AND task_id=?',(a['id'],a['task_id']))
-            require(saved,'Valid attempt has no accepted assessment: '+a['id'])
-            d=detail(r,saved['id']);returned=t['expected']|{'outcome':d['assessment']['outcome'],'assignments':[{'code':x['code_key'],'source_sentence_ids':[s['sentence_label'] for s in x['sentences']]} for x in d['assignments']]}
-            require(canonical(obj)==canonical(returned),'Saved assessment differs from original response: '+a['id'])
-        for assessment in r.rows('SELECT id,task_id FROM assessments'):
-            d=detail(r,assessment['id']);t=d['task']
-            require(all(s['block_id']==t['block_id'] for x in d['assignments'] for s in x['sentences']),'Assessment evidence belongs to another response block.')
-            obj=t['expected']|{'outcome':d['assessment']['outcome'],'assignments':[{'code':x['code_key'],'source_sentence_ids':[s['sentence_label'] for s in x['sentences']]} for x in d['assignments']]}
-            validate(canonical(obj),t['expected'],t['sentences'],[c['code_key'] for c in t['codes']],json.loads(t['assignment_order_json'] or '{"rule":"returned"}')['rule'])
+        # Check both directions. A successful attempt must have a matching assessment,
+        # and each saved assessment (including later revisions) is validated once.
+        from results import assessment_data,verify_assessment
+        missing=r.one('''SELECT a.id FROM attempts a LEFT JOIN assessments s
+            ON s.attempt_id=a.id AND s.task_id=a.task_id
+            WHERE a.kind='participant' AND a.state='valid' AND s.id IS NULL LIMIT 1''')
+        if missing:raise ValueError('Valid attempt has no accepted assessment: '+missing['id'])
+        for row in r.rows('''SELECT s.id,a.state,a.kind FROM assessments s
+                              LEFT JOIN attempts a ON a.id=s.attempt_id'''):
+            verify_assessment(r,assessment_data(r,row['id']),
+                              check_original=row['kind']=='participant' and row['state']=='valid')
         for t in r.rows('SELECT t.*,rt.run_id FROM tasks t JOIN run_targets rt ON rt.id=t.run_target_id WHERE t.complete_request_asset_id IS NOT NULL'):
             request=r.read_asset(t['complete_request_asset_id']);require(digest(request)==t['request_sha256'],'Saved request hash changed.')
             path=safe_path(r.root,f"Runs/{t['run_id']}/Targets/{t['run_target_id']}/Complete Requests/{t['input_order']:05d}.txt")

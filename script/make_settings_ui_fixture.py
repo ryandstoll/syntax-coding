@@ -3,7 +3,7 @@ import sys,json
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1];sys.path[:0]=[str(ROOT/'Engine'),str(ROOT/'Tests/EngineTests')]
 from test_pipeline import Fixture
-from common import uid,canonical,atomic
+from common import uid,atomic
 import configurations
 base=ROOT/'Verification'/('Settings Alignment QA '+uid()[:8]);f=Fixture(base);r=f.repo
 settings={'prompt_ids':[f.book['prompt_version_id']],'model':'gpt-6.1-sol','reasoning':'high','concurrency':24,'preceding':1,'following':0}

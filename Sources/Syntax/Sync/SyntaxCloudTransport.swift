@@ -56,9 +56,6 @@ final class SyntaxCloudTransport {
         let value=CloudImmutableUploader(client:client,receipts:receipts,zone:zoneID)
         value.progress={ [weak self] in self?.progress($0) };immutableUploader=value;return value
     }
-    func saveImmutable(type: String, name: String, file: URL) async throws {
-        try await uploader().upload([try item(type:type,name:name,file:file)])
-    }
     private func item(type:String,name:String,file:URL) throws -> CloudUploadItem {
         let bytes=try Data(contentsOf:file),hash=Self.digest(bytes)
         guard type != "SyntaxBlob" || name=="blob-"+hash else { throw SyntaxCloudError("A local workspace chunk failed its checksum. Upload stopped.") }

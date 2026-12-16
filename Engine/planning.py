@@ -1,8 +1,8 @@
 """Freeze complete requests, schemas, settings and canonical task order before dispatch."""
 from pathlib import Path
-import json,shutil
+import shutil
+import configurations
 from common import now,uid,digest,canonical,atomic,require
-from importing import input_text
 from coding_contract import LEGACY,CURRENT,schema_contract,require_current,working_directory
 ROOT=Path(__file__).resolve().parent
 
@@ -41,31 +41,32 @@ def context_input(repo,preparation,block,before,after):
     return '<input>\n<preceding_blocks>\n'+prior+'\n</preceding_blocks>\n<focal_block>\n'+wire(block,True)+'\n</focal_block>\n<following_blocks>\n'+following+'\n</following_blocks>\n</input>\n',context
 
 def freeze(repo,request,kind='coding',condition=None,repetition=1):
-    project=request['project_id'];preps=request['preparation_ids'];prompts=request.get('prompt_ids',[]);manual=bool(request.get('manual'))
+    project=request['project_id'];preps=request['preparation_ids'];manual=bool(request.get('manual'))
     require(repo.one('SELECT id FROM projects WHERE id=?',(project,)),'Select a project.')
     require(preps and len(preps)==len(set(preps)),'Select each transcript preparation once.')
-    require(prompts and len(prompts)==len(set(prompts)),'Select at least one codebook/prompt version.')
-    concurrency=request.get('concurrency',8);require(type(concurrency) is int and 0<concurrency<=2**31-1,'Concurrency must be a positive integer.')
-    before=int(request.get('preceding',1));after=int(request.get('following',0));require(min(before,after)>=0,'Context counts must be nonnegative.')
-    model=request.get('model','gpt-6.1-sol');effort=request.get('reasoning','high');require(model and effort,'Select an explicit model and reasoning setting.')
-    import configurations
-    if not manual:configurations.normalize(repo,request|{'model':model,'reasoning':effort,'preceding':before,'following':after,'concurrency':concurrency})
+    settings,prompt_rows=configurations.validated_setup(repo,{'model':'gpt-6.1-sol','reasoning':'high'}|request,manual=manual)
+    concurrency=settings['concurrency']
+    before,after=settings['preceding'],settings['following']
+    model,effort=settings['model'],settings['reasoning']
     preset_id=request.get('based_on_preset_version_id')
     preset_settings=configurations.resolve(repo,preset_id) if preset_id else None
-    prompt_rows=[];dims=[]
-    for pid in prompts:
-        p=repo.one('SELECT pv.*,cb.dimension_id,cb.version codebook_version,d.dimension_key,d.archived_at dimension_deleted_at FROM prompt_versions pv JOIN codebook_versions cb ON cb.id=pv.codebook_version_id JOIN dimensions d ON d.id=cb.dimension_id WHERE pv.id=?',(pid,))
-        require(p,'Unknown prompt version.');require(not p['dimension_deleted_at'],'Restore this deleted dimension before starting a new run.');require(p['dimension_id'] not in dims,'Choose one prompt per dimension; use Experiment Bench to compare alternatives.');dims.append(p['dimension_id'])
+    for p in prompt_rows:
         require(repo.one('SELECT * FROM project_codebooks WHERE project_id=? AND codebook_version_id=?',(project,p['codebook_version_id'])),'This codebook version is not enabled for the selected project.')
-        if not manual:require(json.loads(p['compatible_method_json'])=={'preceding':before,'following':after},'The context settings are incompatible with '+p['version']+'. Create/select a compatible prompt version.')
         if not manual:require_current(p)
-        prompt_rows.append(p)
     rid=uid();stamp=now();run_dir=repo.root/'Runs'/rid;run_dir.mkdir()
     engine_snapshot=run_dir/'Engine Snapshot';engine_snapshot.mkdir()
     for file in ROOT.iterdir():
         if file.is_file() and file.suffix in ['.py','.json','.sql']:shutil.copyfile(file,engine_snapshot/file.name)
-    plan={'version':2,'coding_contract':CURRENT,'application':'Syntax','run_id':rid,'model':model,'reasoning':effort,'concurrency':concurrency,'preceding':before,'following':after,'schema_enabled':True,'cache_strategy':'automatic-stable-context','retry_additional_attempts':2,'retry_delays_seconds':[10,30],'timeout_seconds':1800,'working_directory':str(working_directory(repo)),'use_rerun_results':bool(request.get('use_rerun_results')),'targets':[],'engine_hashes':{p.name:digest(p.read_bytes()) for p in ROOT.glob('*.py')}}
-    cwd=working_directory(repo);cwd.mkdir(parents=True,exist_ok=True);require(not cwd.is_symlink() and not list(cwd.iterdir()),'The shared coder working directory must be empty and unlinked.')
+    cwd=working_directory(repo)
+    plan={
+        'version':2,'coding_contract':CURRENT,'application':'Syntax','run_id':rid,
+        'model':model,'reasoning':effort,'concurrency':concurrency,'preceding':before,'following':after,
+        **{key:settings[key] for key in ('schema_enabled','cache_strategy','retry_additional_attempts','retry_delays_seconds','timeout_seconds')},
+        'working_directory':str(cwd),'use_rerun_results':bool(request.get('use_rerun_results')),
+        'targets':[],'engine_hashes':{p.name:digest(p.read_bytes()) for p in ROOT.glob('*.py')}
+    }
+    cwd.mkdir(parents=True,exist_ok=True)
+    require(not cwd.is_symlink() and not list(cwd.iterdir()),'The shared coder working directory must be empty and unlinked.')
     if preset_id:
         plan['based_on_preset_version_id']=preset_id
         plan['preset_settings_unchanged']=all(request.get(k,{'preceding':1,'following':0}.get(k))==preset_settings[k] for k in ['prompt_ids','model','reasoning','concurrency','preceding','following'])
@@ -78,7 +79,7 @@ def freeze(repo,request,kind='coding',condition=None,repetition=1):
                 cfg={'prompt_version_id':p['id'],'model':model,'reasoning':effort,'preceding':before,'following':after,'execution':'syntax-codex-exec-v2','coding_contract':CURRENT};h=digest(canonical(cfg));configuration=repo.one('SELECT id FROM configurations WHERE content_sha256=?',(h,))
                 if not configuration and not manual:
                     cname=f"{p['dimension_key']} · {model} · {effort}";version=repo.one('SELECT COALESCE(MAX(version),0)+1 n FROM configurations WHERE name=?',(cname,))['n'];configuration={'id':uid()}
-                    repo.insert('configurations',id=configuration['id'],name=cname,version=version,prompt_version_id=p['id'],provider='codex_chatgpt',mechanism='fresh-codex-exec',requested_model=model,reasoning_effort=effort,method_json=canonical({'version':1,'preceding_blocks':before,'following_blocks':after,'focal_responses_per_request':1,'input_renderer':'syntax-block-context-v2'}),execution_json=canonical({'adapter_version':2,'coding_contract':CURRENT,'schema_enabled':True,'retries':2,'timeout_seconds':1800,'cache_strategy':'automatic-stable-context'}),content_sha256=h,created_at=stamp)
+                    repo.insert('configurations',id=configuration['id'],name=cname,version=version,prompt_version_id=p['id'],provider=settings['provider'],mechanism=settings['mechanism'],requested_model=model,reasoning_effort=effort,method_json=canonical({'version':1,'preceding_blocks':before,'following_blocks':after,'focal_responses_per_request':1,'input_renderer':'syntax-block-context-v2'}),execution_json=canonical({'adapter_version':2,'coding_contract':CURRENT,'schema_enabled':settings['schema_enabled'],'retries':settings['retry_additional_attempts'],'timeout_seconds':settings['timeout_seconds'],'cache_strategy':settings['cache_strategy']}),content_sha256=h,created_at=stamp)
                 tid=uid();number=len(plan['targets'])+1;target_dir=run_dir/'Targets'/tid;target_dir.mkdir(parents=True);(target_dir/'Complete Requests').mkdir();(target_dir/'Raw Responses').mkdir()
                 master=repo.read_asset(p['master_prompt_asset_id']).decode('utf-8');require(digest(master)==p['prompt_sha256'],'Master prompt hash mismatch.')
                 atomic(target_dir/'Master Prompt.txt',master);atomic(target_dir/'Output Schema.json',p['schema_json']);atomic(target_dir/'Codebook Snapshot.json',repo.read_asset(repo.one('SELECT document_asset_id FROM codebook_versions WHERE id=?',(p['codebook_version_id'],))['document_asset_id']))
@@ -98,7 +99,6 @@ def freeze(repo,request,kind='coding',condition=None,repetition=1):
     return {'run_id':rid,'targets':len(plan['targets']),'tasks':sum(t['tasks'] for t in plan['targets'])}
 
 def experiments(repo,request):
-    import configurations
     eid=uid();stamp=now();conditions=request['conditions'];require(len(conditions)>=2,'Add at least two experiment conditions.')
     reps=request.get('repetitions',1);require(type(reps) is int and 0<reps<=2**31-1,'Repetitions must be positive integers.')
     require(request.get('name','').strip(),'Name this experiment.')
@@ -106,8 +106,8 @@ def experiments(repo,request):
     require(len({c['name'].strip().casefold() for c in conditions})==len(conditions),'Condition names must be unique.')
     dimensions=None
     for condition in conditions:
-        settings=configurations.normalize(repo,condition)
-        current={repo.one('SELECT cb.dimension_id FROM prompt_versions pv JOIN codebook_versions cb ON cb.id=pv.codebook_version_id WHERE pv.id=?',(p,))['dimension_id'] for p in settings['prompt_ids']}
+        _,prompts=configurations.validated_setup(repo,condition)
+        current={p['dimension_id'] for p in prompts}
         require(dimensions is None or current==dimensions,'Every condition must assess the same dimensions. Versions may differ.');dimensions=current
     existing={p.name for p in (repo.root/'Runs').iterdir()};runs=[]
     try:

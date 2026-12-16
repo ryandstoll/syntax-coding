@@ -5,11 +5,10 @@ from pathlib import Path
 from common import now,uid,canonical,require
 from repository import Repository
 import research,importing,codebooks,codebook_drafts,configurations,experiments,planning,results,exporting,pricing,run_inspection,library_storage,update_safety,library_sync,sync_identity
-from execution import Runner
 import development
 from account import account,executable
 
-MUTATIONS={'set_person_role','save_record','save_profile','save_relationship','save_research_field','import_transcript','codebook_save','codebook_delete','codebook_restore','codebook_draft','codebook_draft_discard','codebook_draft_publish','configuration_save','configuration_archive','link_project_person','link_project_organization','permit_codebook','queue_run','queue_experiment','manual_save','select_target','annotation','pricing_refresh','estimate_run'}
+MUTATIONS={'set_person_role','save_record','save_profile','save_relationship','save_research_field','import_transcript','codebook_save','codebook_delete','codebook_restore','codebook_draft','codebook_draft_discard','codebook_draft_publish','configuration_save','configuration_archive','permit_codebook','queue_run','queue_experiment','manual_save','select_target','annotation','pricing_refresh','estimate_run'}
 
 class Application:
     def __init__(self,library,resources,emit=lambda obj:None,seed_starter=True):
@@ -43,9 +42,7 @@ class Application:
         if create:
             require(not target.exists(),'Choose a new library location.')
             target.mkdir(parents=True)
-        else:
-            require(not (target/'Backup Manifest.json').exists(),'Restore this backup into a new library before opening it.')
-            library_storage.verify(target)
+        else:library_storage.verify(target)
         replacement=None
         try:
             replacement=Repository(target)
@@ -159,7 +156,6 @@ class Application:
         elif method=='configuration_archive':result=configurations.archive(r,p['id'],p.get('archived',True))
         elif method=='experiment_detail':return experiments.detail(r,p['id'])
         elif method=='experiment_export':return experiments.export(r,p)
-        elif method in ('link_project_person','link_project_organization'):result=research.save_membership(r,'project_people' if method=='link_project_person' else 'project_organizations',p)
         elif method=='permit_codebook':result=research.permit(r,p['project_id'],p['codebook_version_id'])
         elif method=='queue_run':
             result=planning.freeze(r,p);self.runner.progress(result['run_id']);self.runner.queue()
@@ -203,13 +199,10 @@ async def main():
     def emit(obj):
         try:print(canonical(obj),flush=True)
         except BrokenPipeError:pass
-    if (Path(args.library)/'Research.sqlite').exists():
-        # Recover interrupted file application before verifying a restored replica.
-        pass
     app=Application(args.library,args.resources,emit,seed_starter=not args.blank_library)
     if development.simulated():development.seed(app.repo)
     library_storage.verify(args.library)
-    emit({'event':'ready'});app.runner.queue()
+    emit({'event':'ready','mutations':sorted(MUTATIONS)});app.runner.queue()
     async def backups():
         while True:
             await asyncio.sleep(60)

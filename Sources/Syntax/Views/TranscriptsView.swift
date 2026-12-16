@@ -7,8 +7,7 @@ struct TranscriptsView:View {
     @State private var detail=Record()
     var rows:[Record] {
         guard let project else { return store.transcripts }
-        let sessions=Set(store.snapshot.records("project_sessions").filter{$0.string("project_id")==project}.map{$0.string("session_id")})
-        return store.transcripts.filter{sessions.contains($0.string("session_id"))}
+        return store.transcripts(for:project)
     }
     var body:some View {
         VStack(spacing:0) {

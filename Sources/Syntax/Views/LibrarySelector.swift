@@ -4,11 +4,10 @@ import EighthClimeDesign
 struct LibrarySelector:View {
     @EnvironmentObject private var store:AppStore
     @State private var managing=false
-    private var entries:[LibraryEntry] { store.libraries.isEmpty ? [LibraryEntry(path:store.engine.library.path,name:store.libraryName,kind:store.libraryKind)] : store.libraries }
     var body:some View {
         VStack(alignment:.leading,spacing:4) {
             Menu {
-                ForEach(entries) { library in
+                ForEach(store.libraryEntries) { library in
                     Button {
                         if library.path != store.engine.library.path { store.manageLibrary("library_open",["path":library.path]) }
                     } label: {

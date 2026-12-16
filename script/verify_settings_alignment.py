@@ -1,17 +1,11 @@
 """Read-only candidate and research preservation audit for the Settings alignment."""
-import datetime,json,plistlib,sqlite3,sys,subprocess
+import datetime,json,plistlib,subprocess
 from pathlib import Path
-ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT/'Engine'))
-from common import canonical,digest
+from installed_update import ROOT,check_preservation
+from common import digest
 from library_storage import Reader,verify
-v=ROOT/'Verification';before=json.loads((v/'Settings Alignment Library Before.json').read_text());library=Path(before['library_path']);r=Reader(library)
-try:
-    for table,old in before['tables'].items():
-        rows=r.rows('SELECT * FROM "'+table.replace('"','""')+'"')
-        assert old=={'count':len(rows),'sha256':digest(canonical(sorted(map(canonical,rows))))},table
-    for path,sha in before['files'].items():assert digest((library/path).read_bytes())==sha,path
-    counts={t:r.one('SELECT count(*) n FROM '+t)['n'] for t in ['assessments','assignments']}
-finally:r.close()
+v=ROOT/'Verification';before=json.loads((v/'Settings Alignment Library Before.json').read_text());library=Path(before['library_path'])
+counts=check_preservation(library,before)
 release=ROOT/'dist/Releases/Syntax-0.9.0-19-Design';app=release/'Signed/Syntax.app';info=plistlib.loads((app/'Contents/Info.plist').read_bytes())
 assert (info['CFBundleShortVersionString'],str(info['CFBundleVersion']))==('0.9.0','19')
 assert info['CFBundleIdentifier']=='io.pathways.syntax' and info['SyntaxDistribution']

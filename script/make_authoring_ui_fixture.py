@@ -5,7 +5,7 @@ ROOT=Path(__file__).resolve().parents[1];sys.path[:0]=[str(ROOT/'Engine'),str(RO
 from test_pipeline import Fixture
 from common import uid,canonical,atomic
 from execution import Runner
-import codebooks,codebook_drafts,configurations,planning,results
+import codebook_drafts,configurations,planning,results
 folder=ROOT/'Verification'/('Authoring UI '+uid()[:8]);f=Fixture(folder);r=f.repo
 baseline=f.run(manual=True,name='Baseline synthetic coding')
 for task in r.rows('SELECT * FROM tasks'):results.accept(r,task['id'],f.response(task),origin='manual',author='Synthetic fixture')

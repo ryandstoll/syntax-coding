@@ -40,13 +40,12 @@ struct ContentView:View {
             case .record(let kind,let row):
                 if ["people","organizations"].contains(kind) { ResearchProfileEditor(kind:kind,record:row) }
                 else if ["affiliations","project_people","project_organizations"].contains(kind) { RelationshipEditor(kind:kind,record:row) }
-                else { RecordEditor(kind:kind,record:row) }
+                else if let editor=RecordEditor.Kind(rawValue:kind) { RecordEditor(kind:editor,record:row) }
             case .researchField(let projectID,let row):ResearchFieldEditor(projectID:projectID,record:row)
             case .importing:ImportWizard()
             case .run:RunSetup()
             case .codebook(let row):CodebookEditor(source:row)
             case .manual(let detail):ManualEditor(detail:detail)
-            case .export:Text("Use Export from Coding Results.").padding(24)
             } }.modifier(EighthClimeInterface())
         }
         .alert("Syntax",isPresented:Binding(get:{store.error != nil},set:{if !$0 { store.error=nil }})) { Button("OK") { store.error=nil } } message:{Text(store.error ?? "")}

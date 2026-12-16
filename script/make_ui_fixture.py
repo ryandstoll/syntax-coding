@@ -1,10 +1,10 @@
 """Create a separate synthetic UI verification library; never modifies the default library."""
-import sys,json
+import sys
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1];sys.path[:0]=[str(ROOT/'Engine'),str(ROOT/'Tests/EngineTests')]
 from test_pipeline import Fixture
 import results
-from common import atomic,canonical,uid
+from common import uid
 folder=ROOT/'Verification'/('Native UI '+uid()[:8]);fixture=Fixture(folder)
 fixture.repo.db.execute("UPDATE projects SET name='Synthetic UI verification'");fixture.repo.db.commit()
 run=fixture.run(manual=True,name='Synthetic manual coding fixture')

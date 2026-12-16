@@ -1,21 +1,14 @@
 """Relational data export with exact evidence, typed Excel and canonical JSONL."""
 from pathlib import Path
-import csv,io,json,math,os,shutil,time
-from common import now,uid,canonical,digest,atomic,require,spans_text
-from results import listing,detail,selected_where,BASE
+import csv,json,os,shutil,time
+from common import now,uid,canonical,digest,atomic,require
+from results import assessment_data,selected_where,TASK_BASE
 ROOT=Path(__file__).resolve().parent
 MAP={'ConfigurationPresets':('configuration_presets','preset_id'),'ConfigurationPresetVersions':('configuration_preset_versions','preset_version_id'),'ConditionConfigurations':('experiment_condition_configurations',None),'ResearchFields':('research_fields','research_field_id'),'ResearchValues':('research_values',None),'ResearchChoices':('research_choices',None),'Projects':('projects','project_id'),'People':('people','person_id'),'Organizations':('organizations','organization_id'),'ProjectPeople':('project_people','project_person_id'),'ProjectOrganizations':('project_organizations','project_organization_id'),'Affiliations':('affiliations','affiliation_id'),'Sessions':('sessions','session_id'),'SessionTypes':('session_types','session_type_id'),'ProjectSessions':('project_sessions',None),'SessionPeople':('session_people',None),'Transcripts':('transcripts','transcript_id'),'TranscriptRevisions':('transcript_revisions','transcript_revision_id'),'Speakers':('speakers','speaker_id'),'Preparations':('preparations','preparation_id'),'Blocks':('blocks','block_id'),'Sentences':('sentences','sentence_id'),'Dimensions':('dimensions','dimension_id'),'CodebookVersions':('codebook_versions','codebook_version_id'),'Codes':('codes','code_id'),'Prompts':('prompt_versions','prompt_version_id'),'Configurations':('configurations','configuration_id'),'Runs':('runs','run_id'),'RunTargets':('run_targets','run_target_id'),'ResultSelections':('result_selections',None),'Annotations':('annotations','annotation_id'),'Experiments':('experiments','experiment_id'),'ExperimentConditions':('experiment_conditions','experiment_condition_id'),'Attempts':('attempts','attempt_id')}
 def collect(repo,filters):
-    # Task-first scope includes failures and requests without an assessment.
-    conditions=[];args=[]
-    if filters.get('run_id'):conditions.append('r.id=?');args.append(filters['run_id'])
-    else:conditions.append('EXISTS(SELECT 1 FROM result_selections rs WHERE rs.run_target_id=rt.id AND rs.project_id=r.project_id)')
-    for key,col in [('project_id','r.project_id'),('person_id','sp.person_id'),('session_id','tx.session_id'),('dimension_id','rt.dimension_id')]:
-        if filters.get(key):conditions.append(col+'=?');args.append(filters[key])
-    if filters.get('code_id'):conditions.append('EXISTS(SELECT 1 FROM task_selections pick JOIN assignments code_match ON code_match.assessment_id=pick.assessment_id WHERE pick.task_id=t.id AND code_match.code_id=?)');args.append(filters['code_id'])
-    if filters.get('query'):conditions.append('(b.full_text LIKE ? OR tx.title LIKE ?)');args.extend(['%'+filters['query']+'%']*2)
-    tasks=repo.rows('''SELECT t.*,rt.run_id FROM tasks t JOIN run_targets rt ON rt.id=t.run_target_id JOIN runs r ON r.id=rt.run_id JOIN blocks b ON b.id=t.block_id JOIN speakers sp ON sp.id=b.speaker_id JOIN preparations p ON p.id=rt.preparation_id JOIN transcript_revisions tr ON tr.id=p.transcript_revision_id JOIN transcripts tx ON tx.id=tr.transcript_id WHERE '''+' AND '.join(conditions)+' ORDER BY r.created_at,rt.sequence,t.input_order',args)
-    sets={};output={};assignments=[];evidence=[];assessments=[];status=[]
+    where,args=selected_where(filters)
+    tasks=repo.rows('SELECT t.*,rt.run_id,pick.assessment_id '+TASK_BASE+where+' ORDER BY r.created_at,rt.sequence,t.input_order',args)
+    sets={};assignments=[];evidence=[];assessments=[];status=[]
     def rows(table,key,values):
         values=list(dict.fromkeys(v for v in values if v is not None))
         if not values:return []
@@ -24,13 +17,34 @@ def collect(repo,filters):
         for start in range(0,len(values),500):
             part=values[start:start+500];data+=repo.rows(f'SELECT * FROM {table} WHERE {key} IN ({",".join("?" for _ in part)})',part)
         return data
-    sets['run_targets']=rows('run_targets','id',[t['run_target_id'] for t in tasks]);sets['runs']=rows('runs','id',[t['run_id'] for t in tasks])
-    sets['preparations']=rows('preparations','id',[t['preparation_id'] for t in sets['run_targets']]);sets['transcript_revisions']=rows('transcript_revisions','id',[p['transcript_revision_id'] for p in sets['preparations']]);sets['transcripts']=rows('transcripts','id',[r['transcript_id'] for r in sets['transcript_revisions']]);sets['sessions']=rows('sessions','id',[t['session_id'] for t in sets['transcripts']]);sets['session_people']=rows('session_people','session_id',[s['id'] for s in sets['sessions']]);sets['projects']=rows('projects','id',[r['project_id'] for r in sets['runs']]);sets['speakers']=rows('speakers','transcript_revision_id',[v['id'] for v in sets['transcript_revisions']]);sets['people']=rows('people','id',[s['person_id'] for s in sets['session_people']]+[s['person_id'] for s in sets['speakers']]);sets['affiliations']=rows('affiliations','person_id',[p['id'] for p in sets['people']]);sets['project_organizations']=rows('project_organizations','project_id',[p['id'] for p in sets['projects']]);sets['organizations']=rows('organizations','id',[a['organization_id'] for a in sets['affiliations']+sets['project_organizations']]);sets['project_people']=[p for p in rows('project_people','project_id',[p['id'] for p in sets['projects']]) if p['person_id'] in {p['id'] for p in sets['people']}];sets['project_sessions']=[p for p in rows('project_sessions','project_id',[p['id'] for p in sets['projects']]) if p['session_id'] in {s['id'] for s in sets['sessions']}];sets['session_types']=rows('session_types','id',[s['session_type_id'] for s in sets['sessions']]);sets['blocks']=rows('blocks','preparation_id',[p['id'] for p in sets['preparations']]);sets['sentences']=rows('sentences','block_id',[b['id'] for b in sets['blocks']]);sets['dimensions']=rows('dimensions','id',[t['dimension_id'] for t in sets['run_targets']]);sets['codebook_versions']=rows('codebook_versions','id',[t['codebook_version_id'] for t in sets['run_targets']]);sets['codes']=rows('codes','codebook_version_id',[c['id'] for c in sets['codebook_versions']]);sets['configurations']=rows('configurations','id',[t['configuration_id'] for t in sets['run_targets']]);sets['prompt_versions']=rows('prompt_versions','id',[c['prompt_version_id'] for c in sets['configurations']]);sets['result_selections']=[s for s in rows('result_selections','run_target_id',[t['id'] for t in sets['run_targets']]) if s['project_id'] in {p['id'] for p in sets['projects']}];sets['annotations']=rows('annotations','task_id',[t['id'] for t in tasks]);sets['attempts']=rows('attempts','run_id',[r['id'] for r in sets['runs']]);sets['experiment_conditions']=rows('experiment_conditions','id',[r['experiment_condition_id'] for r in sets['runs']]);sets['experiments']=rows('experiments','id',[c['experiment_id'] for c in sets['experiment_conditions']])
+    sets['run_targets']=rows('run_targets','id',[t['run_target_id'] for t in tasks])
+    sets['runs']=rows('runs','id',[t['run_id'] for t in tasks])
+    sets['preparations']=rows('preparations','id',[t['preparation_id'] for t in sets['run_targets']])
+    sets['transcript_revisions']=rows('transcript_revisions','id',[p['transcript_revision_id'] for p in sets['preparations']])
+    sets['transcripts']=rows('transcripts','id',[r['transcript_id'] for r in sets['transcript_revisions']])
+    sets['sessions']=rows('sessions','id',[t['session_id'] for t in sets['transcripts']])
+    sets['session_people']=rows('session_people','session_id',[s['id'] for s in sets['sessions']])
+    sets['projects']=rows('projects','id',[r['project_id'] for r in sets['runs']])
+    sets['speakers']=rows('speakers','transcript_revision_id',[v['id'] for v in sets['transcript_revisions']])
+    sets['people']=rows('people','id',[s['person_id'] for s in sets['session_people']]+[s['person_id'] for s in sets['speakers']])
+    sets['affiliations']=rows('affiliations','person_id',[p['id'] for p in sets['people']])
+    sets['project_organizations']=rows('project_organizations','project_id',[p['id'] for p in sets['projects']])
+    sets['organizations']=rows('organizations','id',[a['organization_id'] for a in sets['affiliations']+sets['project_organizations']])
+    sets['project_people']=[p for p in rows('project_people','project_id',[p['id'] for p in sets['projects']]) if p['person_id'] in {p['id'] for p in sets['people']}]
+    sets['project_sessions']=[p for p in rows('project_sessions','project_id',[p['id'] for p in sets['projects']]) if p['session_id'] in {s['id'] for s in sets['sessions']}]
+    sets['session_types']=rows('session_types','id',[s['session_type_id'] for s in sets['sessions']])
+    sets['blocks']=rows('blocks','preparation_id',[p['id'] for p in sets['preparations']])
+    sets['sentences']=rows('sentences','block_id',[b['id'] for b in sets['blocks']])
+    sets['result_selections']=[s for s in rows('result_selections','run_target_id',[t['id'] for t in sets['run_targets']]) if s['project_id'] in {p['id'] for p in sets['projects']}]
+    sets['annotations']=rows('annotations','task_id',[t['id'] for t in tasks])
+    sets['attempts']=rows('attempts','run_id',[r['id'] for r in sets['runs']])
+    sets['experiment_conditions']=rows('experiment_conditions','id',[r['experiment_condition_id'] for r in sets['runs']])
+    sets['experiments']=rows('experiments','id',[c['experiment_id'] for c in sets['experiment_conditions']])
     # Close references for multi-dimension conditions and reused setup versions.
     sets['experiment_condition_configurations']=rows('experiment_condition_configurations','condition_id',[c['id'] for c in sets['experiment_conditions']])
-    sets['configurations']=rows('configurations','id',[c['id'] for c in sets['configurations']]+[c['configuration_id'] for c in sets['experiment_condition_configurations']]+[c['configuration_id'] for c in sets['experiment_conditions']])
+    sets['configurations']=rows('configurations','id',[t['configuration_id'] for t in sets['run_targets']]+[c['configuration_id'] for c in sets['experiment_condition_configurations']]+[c['configuration_id'] for c in sets['experiment_conditions']])
     sets['prompt_versions']=rows('prompt_versions','id',[c['prompt_version_id'] for c in sets['configurations']])
-    sets['codebook_versions']=rows('codebook_versions','id',[c['id'] for c in sets['codebook_versions']]+[p['codebook_version_id'] for p in sets['prompt_versions']])
+    sets['codebook_versions']=rows('codebook_versions','id',[t['codebook_version_id'] for t in sets['run_targets']]+[p['codebook_version_id'] for p in sets['prompt_versions']])
     sets['dimensions']=rows('dimensions','id',[c['dimension_id'] for c in sets['codebook_versions']])
     sets['codes']=rows('codes','codebook_version_id',[c['id'] for c in sets['codebook_versions']])
     preset_ids=[json.loads(run['configuration_snapshot_json']).get('based_on_preset_version_id') for run in sets['runs']]
@@ -39,10 +53,10 @@ def collect(repo,filters):
     add_research_values(repo,sets)
     idx={k:{r.get('id'):r for r in v} for k,v in sets.items()}
     for t in tasks:
-        selected=repo.one('SELECT assessment_id FROM task_selections WHERE task_id=?',(t['id'],));aid=selected['assessment_id'] if selected else None
+        aid=t['assessment_id']
         status.append({'task_id':t['id'],'run_id':t['run_id'],'run_target_id':t['run_target_id'],'preparation_id':idx['run_targets'][t['run_target_id']]['preparation_id'],'block_id':t['block_id'],'input_order':t['input_order'],'status':t['status'],'status_reason':t['status_reason'],'attempt_count':repo.one('SELECT count(*) n FROM attempts WHERE task_id=?',(t['id'],))['n'],'selected_assessment_id':aid,'request_sha256':t['request_sha256']})
         if not aid:continue
-        d=detail(repo,aid);a=d['assessment'];rt=idx['run_targets'][t['run_target_id']];p=idx['preparations'][rt['preparation_id']];tr=idx['transcript_revisions'][p['transcript_revision_id']];b=idx['blocks'][t['block_id']];sp=idx['speakers'][b['speaker_id']];cb=idx['codebook_versions'][rt['codebook_version_id']];cfg=idx['configurations'].get(rt['configuration_id'])
+        d=assessment_data(repo,aid);a=d['assessment'];rt=idx['run_targets'][t['run_target_id']];p=idx['preparations'][rt['preparation_id']];tr=idx['transcript_revisions'][p['transcript_revision_id']];b=idx['blocks'][t['block_id']];sp=idx['speakers'][b['speaker_id']];cb=idx['codebook_versions'][rt['codebook_version_id']];cfg=idx['configurations'].get(rt['configuration_id'])
         assessments.append({'assessment_id':aid,'task_id':t['id'],'run_id':t['run_id'],'run_target_id':rt['id'],'transcript_id':tr['transcript_id'],'transcript_revision_id':tr['id'],'preparation_id':p['id'],'block_id':b['id'],'focal_block_id':b['block_label'],'speaker_id':sp['id'],'person_id':sp['person_id'],'dimension_id':rt['dimension_id'],'codebook_version_id':cb['id'],'codebook_version':cb['version'],'prompt_version_id':cfg['prompt_version_id'] if cfg else None,'configuration_id':rt['configuration_id'],'outcome':a['outcome'],'origin':a['origin'],'parent_assessment_id':a['parent_assessment_id'],'author':a['author'],'change_reason':a['change_reason'],'created_at':a['created_at'],'assignment_count':len(d['assignments']),'distinct_code_count':len({x['code_id'] for x in d['assignments']}),'full_focal_text':b['full_text']})
         for x in d['assignments']:
             assignments.append({'assignment_id':x['id'],'assessment_id':aid,'ordinal':x['ordinal'],'code_id':x['code_id'],'code':x['code_key'],'supporting_text':x['supporting_text'],'source_sentence_ids_json':canonical([s['sentence_label'] for s in x['sentences']])})

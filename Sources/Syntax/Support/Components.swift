@@ -114,4 +114,3 @@ struct SelectRecord:View {
     let label:String;let rows:[Record];@Binding var selection:String;var empty:String="All"
     var body:some View { Picker(label,selection:$selection) { Text(empty).tag("");ForEach(rows) { Text($0.title).tag($0.id) } }.labelsHidden().accessibilityLabel(label).frame(minWidth:120) }
 }
-extension String { var nilIfEmpty:String? { isEmpty ? nil:self } }

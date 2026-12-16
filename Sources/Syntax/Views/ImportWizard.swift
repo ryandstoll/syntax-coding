@@ -37,8 +37,8 @@ struct ImportWizard:View {
         .onChange(of:store.pendingImportPaths) { _,paths in if !paths.isEmpty && !working { Task { await loadPending() } } }
         .frame(width:1000,height:740).onAppear { project=store.projectFilter.isEmpty ? store.projects.first?.id ?? "":store.projectFilter }
         .sheet(isPresented:Binding(get:{childKind != nil},set:{if !$0 { childKind=nil }})) {
-            if childKind=="people" || childKind=="organizations" { ResearchProfileEditor(kind:childKind ?? "people",record:nil) }
-            else { RecordEditor(kind:childKind ?? "projects",record:nil) }
+            if childKind=="people" { ResearchProfileEditor(kind:"people",record:nil) }
+            else { RecordEditor(kind:.project,record:nil) }
         }
     }
     @ViewBuilder func selectedTranscript(_ index:Int)->some View {

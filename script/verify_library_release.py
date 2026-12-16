@@ -2,7 +2,7 @@
 import sys, json, time, copy
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1];sys.path[:0]=[str(ROOT/'Engine'),str(ROOT/'Tests/EngineTests')]
-from common import uid, canonical, atomic
+from common import uid, atomic
 from test_pipeline import Fixture
 from repository import Repository
 import research, importing, codebooks, planning, results, library_storage as storage

@@ -12,7 +12,6 @@ PROTOCOL=1
 CHUNK=8*1024*1024
 EXCLUDED={'library','settings','sqlite_sequence','events','exports'}
 IMMUTABLE={'assets','transcript_revisions','speakers','passages','preparations','blocks','block_sources','sentences','prepared_inputs','codebook_versions','codes','prompt_versions','configurations','configuration_preset_versions','experiment_condition_configurations','run_targets','assessments','assignments','assignment_sentences','pricing_catalogs','run_pricing','cost_estimates','run_ownership','import_receipts','transcript_source_links','annotations','exports'}
-OWNER_TABLES={'runs','tasks','attempts','task_context','run_targets','run_pricing','cost_estimates'}
 
 def valid_hash(h):return isinstance(h,str) and re.fullmatch('[0-9a-f]{64}',h) is not None
 
@@ -144,7 +143,7 @@ def merged(r,t,key):
     if conflicts:return None,{'reason':'Overlapping edits','fields':conflicts}
     return output,None
 
-def check_operation(r,op,author):
+def check_operation(r,op):
     require(isinstance(op,dict) and set(op)=={'id','table','key','value','parents'},'Invalid sync operation.')
     require(re.fullmatch('[0-9a-f-]{36}',op['id']) and isinstance(op['key'],str) and isinstance(op['parents'],list) and len(op['parents'])==len(set(op['parents'])),'Invalid sync revision identity.')
     t=op['table'];require(t in tables(r) or t in {'@events','@files'},'Unknown synchronized table.')
@@ -251,7 +250,7 @@ def accept_pending(r):
             try:
                 with r.transaction():
                     for op in p['operations']:
-                        check_operation(r,op,p['author'])
+                        check_operation(r,op)
                         owner=owner_for(r,op,p['operations'])
                         # Manual/revised assessment selections may be edited by any member,
                         # but a model task's execution state belongs to the originating Mac.
@@ -314,22 +313,10 @@ def materialize(r):
             require(not r.one('SELECT r.id FROM runs r LEFT JOIN run_ownership o ON o.run_id=r.id WHERE o.run_id IS NULL'),'A synchronized run is missing its originating Mac.')
             require(not r.one('SELECT pick.run_target_id FROM result_selections pick JOIN run_targets rt ON rt.id=pick.run_target_id JOIN runs run ON run.id=rt.run_id JOIN preparations p ON p.id=rt.preparation_id JOIN transcript_revisions tr ON tr.id=p.transcript_revision_id WHERE pick.dimension_id<>rt.dimension_id OR pick.project_id<>run.project_id OR pick.transcript_id<>tr.transcript_id'),'An incoming result selection has inconsistent research identities.')
             require(not r.one('SELECT a.id FROM assignment_sentences evidence JOIN assignments x ON x.id=evidence.assignment_id JOIN assessments a ON a.id=x.assessment_id JOIN tasks t ON t.id=a.task_id JOIN sentences s ON s.id=evidence.sentence_id WHERE s.block_id<>t.block_id'),'Incoming evidence belongs to another focal response.')
-            # Evidence semantics are validated without a model before becoming available.
-            from validation import validate
-            from results import detail
+            from results import assessment_data,verify_assessment
             for t,key,value in changes:
                 if t=='assessments' and value:
-                    d=detail(r,value['id']);task=d['task'];obj=task['expected']|{'outcome':d['assessment']['outcome'],'assignments':[{'code':a['code_key'],'source_sentence_ids':[s['sentence_label'] for s in a['sentences']]} for a in d['assignments']]}
-                    validate(canonical(obj),task['expected'],task['sentences'],[c['code_key'] for c in task['codes']],json.loads(task['assignment_order_json'] or '{"rule":"returned"}')['rule'])
-            # Original model responses must agree with their accepted assessments.
-            from planning import task_data
-            for t,key,value in changes:
-                if t=='assessments' and value and value['origin']=='model':
-                    d=detail(r,value['id']);task=d['task'];attempt=r.one('SELECT * FROM attempts WHERE id=?',(value['attempt_id'],))
-                    require(attempt and attempt['raw_response_asset_id'],'Model assessment has no original response.')
-                    returned=validate(r.read_asset(attempt['raw_response_asset_id']).decode('utf-8'),task['expected'],task['sentences'],[c['code_key'] for c in task['codes']],json.loads(task['assignment_order_json'] or '{"rule":"returned"}')['rule'])
-                    saved=task['expected']|{'outcome':value['outcome'],'assignments':[{'code':a['code_key'],'source_sentence_ids':[s['sentence_label'] for s in a['sentences']]} for a in d['assignments']]}
-                    require(returned==saved,'An incoming assessment differs from its original model response.')
+                    verify_assessment(r,assessment_data(r,value['id']),check_original=value['origin']=='model')
             for t,key,value in changes:r.db.execute('INSERT OR REPLACE INTO sync_baseline VALUES (?,?,?)',(t,key,canonical(value)))
             put(r,'conflicts',conflicts);put(r,'apply_id',job['id']);put(r,'apply_error',None)
         recover_files(r)

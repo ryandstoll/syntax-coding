@@ -2,20 +2,38 @@
 import json
 from common import now,uid,canonical,digest,require
 
-def normalize(repo,request):
-    prompts=request.get('prompt_ids',[])
-    require(isinstance(prompts,list) and prompts and len(prompts)==len(set(prompts)),'Choose at least one prompt, once per dimension.')
-    dimensions=set()
-    for pid in prompts:
-        p=repo.one('SELECT pv.*,cb.dimension_id,d.archived_at FROM prompt_versions pv JOIN codebook_versions cb ON cb.id=pv.codebook_version_id JOIN dimensions d ON d.id=cb.dimension_id WHERE pv.id=?',(pid,))
-        require(p and not p['archived_at'],'Select an available published prompt version.')
-        require(p['dimension_id'] not in dimensions,'Choose one prompt per dimension.');dimensions.add(p['dimension_id'])
-        require(json.loads(p['compatible_method_json'])=={'preceding':request.get('preceding',1),'following':request.get('following',0)},'Context counts must match every selected prompt version.')
+def validated_setup(repo,request,*,manual=False):
+    ids=request.get('prompt_ids',[])
+    require(isinstance(ids,list) and ids and len(ids)==len(set(ids)),'Choose at least one prompt, once per dimension.')
+    settings={'prompt_ids':ids,'provider':'codex_chatgpt','mechanism':'fresh-codex-exec','schema_enabled':True,
+              'cache_strategy':'automatic-stable-context','retry_additional_attempts':2,
+              'retry_delays_seconds':[10,30],'timeout_seconds':1800}
     for name,default,minimum in [('concurrency',8,1),('preceding',1,0),('following',0,0)]:
-        value=request.get(name,default);require(type(value) is int and minimum<=value<=2**31-1,name.capitalize()+' must be '+('a positive' if minimum else 'a nonnegative')+' integer.')
+        value=request.get(name,default)
+        require(type(value) is int and minimum<=value<=2**31-1,name.capitalize()+' must be '+('a positive' if minimum else 'a nonnegative')+' integer.')
+        settings[name]=value
     for key in ['model','reasoning']:
         require(isinstance(request.get(key),str) and request[key].strip(),'Enter an explicit '+key+'.')
-    return {key:request.get(key,default) for key,default in [('prompt_ids',[]),('model',None),('reasoning',None),('concurrency',8),('preceding',1),('following',0)]}|{'provider':'codex_chatgpt','mechanism':'fresh-codex-exec','schema_enabled':True,'cache_strategy':'automatic-stable-context','retry_additional_attempts':2,'retry_delays_seconds':[10,30],'timeout_seconds':1800}
+        settings[key]=request[key]
+    context={key:settings[key] for key in ('preceding','following')}
+    dimensions=set()
+    prompts=[]
+    for pid in ids:
+        prompt=repo.one('''SELECT pv.*,cb.dimension_id,cb.version codebook_version,d.dimension_key,d.archived_at
+            FROM prompt_versions pv JOIN codebook_versions cb ON cb.id=pv.codebook_version_id
+            JOIN dimensions d ON d.id=cb.dimension_id WHERE pv.id=?''',(pid,))
+        require(prompt,'Select an available published prompt version.')
+        require(not prompt['archived_at'],'Restore this deleted dimension before starting a new run.')
+        require(prompt['dimension_id'] not in dimensions,'Choose one prompt per dimension.')
+        if not manual:
+            require(json.loads(prompt['compatible_method_json'])==context,'Context counts must match every selected prompt version.')
+        dimensions.add(prompt['dimension_id'])
+        prompts.append(prompt)
+    return settings,prompts
+
+def normalize(repo,request):
+    settings,_=validated_setup(repo,request)
+    return settings
 
 def save(repo,request):
     name=request.get('name','').strip();require(name,'Name this configuration.')

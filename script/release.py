@@ -15,7 +15,7 @@ import uuid
 from zoneinfo import ZoneInfo
 
 from release_support import (ROOT, Record, ReleaseError, Runner, atomic_json, audit_bundle,
-                             feed_item, git_output, now, read_json, release_lock, sha256,
+                             feed_item, git_output, now, read_json, release_lock,
                              source_commit, tree_hash, version)
 from release_transport import Delivery, FEED_KEY, ORIGIN, R2, RemoteFeed, delivery_token
 

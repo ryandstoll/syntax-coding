@@ -28,7 +28,7 @@ struct ConfigurationEditor:View {
         }.frame(width:780,height:650).onAppear {
             if let source { draft.apply(source);name=source.string("preset_name");baseVersion=store.snapshot.records("configuration_presets").first{$0.string("preset_id")==source.string("preset_id")}?.id ?? source.id }
             else if let initial { draft=initial }
-            else { let defaults=store.snapshot.object("settings");draft.model=defaults.string("default_model");draft.reasoning=defaults.string("default_reasoning");draft.concurrency=String(max(1,defaults.int("default_concurrency"))) }
+            else { draft=ExecutionConfiguration(defaults:store.snapshot.object("settings")) }
         }
     }
     private func save() {

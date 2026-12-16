@@ -17,7 +17,7 @@ enum Destination: Hashable {
     }
 }
 struct AppSheet: Identifiable {
-    enum Kind { case record(String,Record?), importing, run, codebook(Record?), manual(Record), researchField(String,Record?), export }
+    enum Kind { case record(String,Record?), importing, run, codebook(Record?), manual(Record), researchField(String,Record?) }
     var id = UUID(); var kind: Kind
 }
 struct CodeDraft: Identifiable {

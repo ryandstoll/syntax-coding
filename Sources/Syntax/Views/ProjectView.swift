@@ -24,7 +24,7 @@ struct ProjectView:View {
                 }.padding(24)
             case "Research fields":ProjectResearchFields(projectID:id)
             case "Sessions":
-                let sessionIDs=Set(store.snapshot.records("project_sessions").filter{$0.string("project_id")==id}.map{$0.string("session_id")})
+                let sessionIDs=store.sessionIDs(for:id)
                 Table(store.snapshot.records("sessions").filter{sessionIDs.contains($0.id)}) {
                     TableColumn("Session") { row in Button(row.title) { store.sheet=AppSheet(kind:.record("sessions",row)) }.buttonStyle(.plain) }
                     TableColumn("Date") { Text($0.string("occurred_on")) }

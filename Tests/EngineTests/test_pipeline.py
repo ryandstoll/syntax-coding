@@ -44,6 +44,38 @@ class PipelineTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'Restore this deleted dimension'):f.run(manual=True)
         codebooks.set_deleted(self.repo,f.book['dimension_id'],False)
         self.assertEqual(f.run(manual=True)['tasks'],4)
+    def test_export_and_results_share_version_scope_including_unassessed_tasks(self):
+        f=self.fixture
+        master=codebooks.detail(self.repo,f.book['dimension_id'])['versions'][0]['master_prompt']
+        other=codebooks.save(self.repo,codebooks.inspect_prompt(master.replace('EX-1','EX-2')))
+        run=f.run(manual=True)
+        task=self.repo.one('SELECT * FROM tasks ORDER BY input_order')
+        results.accept(self.repo,task['id'],f.response(task),origin='manual',author='Tester')
+        results.select_first(self.repo,run['run_id'])
+        for scope in [{},{'run_id':run['run_id']}]:
+            for book,count in [(f.book,1),(other,0)]:
+                filters=scope|{'codebook_version_id':book['codebook_version_id']}
+                self.assertEqual(results.listing(self.repo,filters)['total'],count)
+                _,tables=exporting.collect(self.repo,filters)
+                self.assertEqual(len(tables['Assessments']),count)
+                self.assertEqual(len(tables['TaskStatus']),4*count)
+        destination=Path(self.temp.name)/'Filtered'
+        filters={'codebook_version_id':other['codebook_version_id']}
+        exporting.export(self.repo,{'destination':str(destination),'filters':filters})
+        self.assertEqual(json.loads((destination/'Export Manifest.json').read_text())['scope'],filters)
+        self.assertEqual((destination/'Assessments.jsonl').read_text(),'')
+
+    def test_export_checks_the_selected_assessments_request_asset(self):
+        run=self.fixture.run()
+        task=self.repo.one('SELECT * FROM tasks ORDER BY input_order')
+        results.accept(self.repo,task['id'],self.fixture.response(task),origin='manual',author='Tester')
+        scope={'run_id':run['run_id']}
+        self.assertEqual(len(exporting.collect(self.repo,scope)[1]['Assessments']),1)
+        asset=self.repo.one('SELECT relative_path FROM assets WHERE id=?',(task['complete_request_asset_id'],))
+        (self.repo.root/asset['relative_path']).write_text('Damaged synthetic request')
+        with self.assertRaisesRegex(ValueError,'integrity check'):
+            exporting.collect(self.repo,scope)
+
     def test_import_lossless_and_duplicate(self):
         f=self.fixture;data=importing.preview(self.repo,f.source);self.assertEqual(data['passage_count'],8)
         blocks=self.repo.rows('SELECT * FROM blocks ORDER BY sequence');self.assertEqual(len(blocks),8);text=f.record['segments'][1]['text'];self.assertEqual(blocks[1]['full_text'],text)

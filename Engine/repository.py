@@ -1,7 +1,7 @@
 """Single-writer SQLite and content-addressed assets. No dependency on Gloss."""
 from pathlib import Path
 from contextlib import contextmanager
-import fcntl, json, shutil, sqlite3, os
+import fcntl, json, sqlite3
 from common import now,uid,digest,canonical,atomic,require
 ROOT=Path(__file__).resolve().parent
 class Repository:

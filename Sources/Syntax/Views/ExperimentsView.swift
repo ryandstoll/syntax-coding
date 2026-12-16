@@ -37,8 +37,7 @@ struct ExperimentSetup:View {
     @State private var localError:String?
     @State private var working=false
     private var candidates:[Record] {
-        let sessions=Set(store.snapshot.records("project_sessions").filter{$0.string("project_id")==project}.map{$0.string("session_id")})
-        return store.transcripts.filter{sessions.contains($0.string("session_id")) && !$0.string("preparation_id").isEmpty}
+        store.transcripts(for:project,preparedOnly:true)
     }
     private var differences:[String] {
         var result:[String]=[]
@@ -80,9 +79,7 @@ struct ExperimentSetup:View {
             project=store.projectFilter.isEmpty ? store.projects.first?.id ?? "":store.projectFilter
             let defaults=store.snapshot.object("settings")
             for index in conditions.indices {
-                conditions[index].execution.model=defaults.string("default_model")
-                conditions[index].execution.reasoning=defaults.string("default_reasoning")
-                conditions[index].execution.concurrency=String(max(1,defaults.int("default_concurrency")))
+                conditions[index].execution=ExecutionConfiguration(defaults:defaults)
                 if let prompt=store.snapshot.records("prompts").first { conditions[index].execution.prompts=[prompt.id] }
             }
         }
@@ -92,7 +89,7 @@ struct ExperimentSetup:View {
             guard let reps=Int(repetitions),reps>0,reps<=Int(Int32.max),!project.isEmpty,!preparations.isEmpty else { throw UpdateFailure.message("Choose a project, transcripts, and positive repetition count.") }
             let values=try conditions.map { condition -> [String:Any] in var value=try condition.execution.payload(promptOrder:store.snapshot.records("prompts"));value["name"]=condition.name;return value }
             working=true;Task { defer { working=false };do {
-                for id in Set(conditions.flatMap{$0.execution.prompts}) { if let prompt=store.snapshot.records("prompts").first(where:{$0.id==id}) { _=try await store.call("permit_codebook",["project_id":project,"codebook_version_id":prompt.string("codebook_version_id")]) } }
+                try await store.permitCodebooks(Set(conditions.flatMap{$0.execution.prompts}),for:project)
                 _=try await store.call("queue_experiment",["name":name,"purpose":purpose,"project_id":project,"preparation_ids":candidates.filter{preparations.contains($0.string("preparation_id"))}.map{$0.string("preparation_id")},"conditions":values,"repetitions":reps]);await store.refresh();dismiss()
             } catch { localError=error.localizedDescription } }
         } catch { localError=error.localizedDescription }

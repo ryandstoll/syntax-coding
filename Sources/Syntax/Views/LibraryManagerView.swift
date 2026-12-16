@@ -10,13 +10,12 @@ struct LibraryManagerView:View {
     @State private var browsing=false
     @State private var joining=false
     private var locked:Bool { store.storageLocked || store.cloud.busy }
-    private var entries:[LibraryEntry] { store.libraries.isEmpty ? [LibraryEntry(path:store.engine.library.path,name:store.libraryName,kind:store.libraryKind)] : store.libraries }
     var body:some View {
         EighthClimeSheet("Libraries",subtitle:"Each library keeps its own projects, transcripts, codebooks and coding history.") {
             ScrollView {
                 VStack(alignment:.leading,spacing:16) {
                     VStack(spacing:0) {
-                        ForEach(entries) { library in libraryRow(library);EighthClimeRule() }
+                        ForEach(store.libraryEntries) { library in libraryRow(library);EighthClimeRule() }
                         HStack {
                             Menu {
                                 Button("New Library…") { store.chooseLibrary(create:true) }

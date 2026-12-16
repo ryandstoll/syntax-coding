@@ -52,6 +52,16 @@ import Foundation
     }()
     let engine:EngineClient
     private var refreshTask:Task<Void,Never>?
+    var libraryEntries:[LibraryEntry] {
+        libraries.isEmpty ? [LibraryEntry(path:engine.library.path,name:libraryName,kind:libraryKind)] : libraries
+    }
+    func sessionIDs(for project:String)->Set<String> {
+        Set(snapshot.records("project_sessions").filter{$0.string("project_id")==project}.map{$0.string("session_id")})
+    }
+    func transcripts(for project:String,preparedOnly:Bool=false)->[Record] {
+        let sessions=sessionIDs(for:project)
+        return transcripts.filter{sessions.contains($0.string("session_id")) && (!preparedOnly || !$0.string("preparation_id").isEmpty)}
+    }
     var projects:[Record] { snapshot.records("projects") }
     var transcripts:[Record] { snapshot.records("transcripts") }
     var people:[Record] { snapshot.records("people") }
@@ -70,7 +80,9 @@ import Foundation
         engine.onEvent={ [weak self] event in
             guard let self else { return }
             switch event["event"] as? String {
-            case "ready":self.scheduleRefresh()
+            case "ready":
+                self.cloud.mutations=Set(event["mutations"] as? [String] ?? [])
+                self.scheduleRefresh()
             case "changed":self.scheduleRefresh()
             case "auth_url":if let string=event["url"] as? String,let url=URL(string:string) { NSWorkspace.shared.open(url) }
             case "service_error":self.error=event["error"] as? String
@@ -167,10 +179,19 @@ import Foundation
         Task { busy=true;defer { busy=false };do { try await operation() } catch { self.error=error.localizedDescription } }
     }
     func scheduleRefresh() {
-        refreshTask?.cancel();refreshTask=Task { try? await Task.sleep(nanoseconds:150_000_000);guard !Task.isCancelled else { return };await refresh() }
+        refreshTask?.cancel()
+        refreshTask=Task {
+            try? await Task.sleep(for:.milliseconds(150))
+            guard !Task.isCancelled else { return }
+            refreshTask=nil
+            await refresh()
+        }
     }
     func refresh() async {
         guard !installingUpdate else { return }
+        // A save may explicitly await the refresh already scheduled by its changed event.
+        refreshTask?.cancel()
+        refreshTask=nil
         do { snapshot=try await call("snapshot");await loadResults() } catch { self.error=error.localizedDescription }
     }
     func loadResults() async {
@@ -194,6 +215,12 @@ import Foundation
             self.projectFilter=run.string("project_id");self.runFilter=run.id
             self.resultTab="Assessments";self.page=location?.int("page") ?? 0
             self.route = .results
+        }
+    }
+    func permitCodebooks(_ promptIDs:Set<String>,for project:String) async throws {
+        let versions=Set(snapshot.records("prompts").filter{promptIDs.contains($0.id)}.map{$0.string("codebook_version_id")})
+        for version in versions {
+            _=try await call("permit_codebook",["project_id":project,"codebook_version_id":version])
         }
     }
     func saveRecord(_ kind:String,_ fields:[String:Any]) async throws { _=try await call("save_record",["kind":kind,"fields":fields]);await refresh() }

@@ -16,6 +16,19 @@ class RunInspectionTests(unittest.TestCase):
         with self.r.transaction():
             self.r.insert('attempts',id=aid,run_id=rid,task_id=task['id'],kind='participant',number=number,session_id=uid(),runtime_relative_path='Runs/'+rid+'/Attempts/'+aid,dispatch_at=stamp,started_at=stamp,finished_at=stamp,state=state,duration_seconds=12,exit_status=0 if state=='valid' else 1,raw_response_asset_id=self.r.asset(raw) if raw is not None else None,diagnostics_asset_id=self.r.asset(diagnostics))
         return aid
+    def test_verification_requires_a_matching_assessment_for_every_valid_attempt(self):
+        from library_storage import verify
+        rid=self.f.run()['run_id']
+        task=self.tasks(rid)[0]
+        original=self.f.response(task)
+        attempt=self.attempt(rid,task,raw=canonical(original))
+        with self.assertRaisesRegex(ValueError,'no accepted assessment'):
+            verify(self.r.root)
+        different=original|{'outcome':'No Applicable Code','assignments':[]}
+        results.accept(self.r,task['id'],different,attempt)
+        with self.assertRaisesRegex(ValueError,'differs from original response'):
+            verify(self.r.root)
+
     def test_counts_follow_current_assessment_without_double_counting_revision_or_repeated_codes(self):
         rid=self.f.run(manual=True)['run_id']
         for task in self.tasks(rid):results.accept(self.r,task['id'],self.f.response(task),origin='manual',author='Synthetic tester')
